@@ -111,7 +111,8 @@ def cover():
     sh.text(x + 2, 366, 'Your Ender 3 V2’s original screen,', REG, 25, WHITE); sh.text(x + 2, 400, 'back at work.', REG, 25, YELLOW)
     a, b, m = x + 2, e - 2, 446; w = b - a; sh.rect(a, m, b, 534, w=2.2, fill=NAVY); t = [a, a + w * .37, a + w * .74]
     for q in t[1:]: sh.line((q, m), (q, 534), w=1.8)
-    for q, (h, v) in zip(t, (('Developed by', 'iQ860'), ('Cable', 'Original'), ('Scale', '1 : 1'))): sh.text(q + 16, m + 30, h, REG, 17, LINE); sh.text(q + 16, m + 66, v, BOLD, 28)
+    for q, (h, v) in zip(t, (('Developed by', 'iQ860'), ('Cable', 'Original'), ('Printed', '%d %%' % round(top / HT * 100)))): sh.text(q + 16, m + 28, h, REG, 17, LINE); sh.text(q + 16, m + 60, v, BOLD, 28, YELLOW if '%' in v else WHITE)
+    p, q = t[2] + 17, b - 17; sh.line((p, m + 74), (q, m + 74), c=SOFT, w=5); sh.line((p, m + 74), (p + (q - p) * top / HT, m + 74), c=YELLOW, w=5)
     return sh.done()
 
 
