@@ -16,7 +16,7 @@ def fine(m, n=13):
 
 
 class Fake:
-    def __init__(self, sock, port): self.sock, self.port = sock, port; self.clients = []; self.log = []; self.state = 'ready'; self.msg = 'Printer is ready'; self.extra = 12; self.hold = {}; self.speed = 1; self.fail = {}; self.updates = {'version': 'v0.9.0', 'remote_version': 'v0.9.0', 'commits_behind': []}; self.reset()
+    def __init__(self, sock, port): self.sock, self.port = sock, port; self.clients = []; self.log = []; self.state = 'ready'; self.msg = 'Printer is ready'; self.extra = 12; self.hold = {}; self.speed = 1; self.fail = {}; self.stuck = (); self.updates = {'version': 'v0.9.0', 'remote_version': 'v0.9.0', 'commits_behind': []}; self.reset()
     def reset(self):
         self.st = {'webhooks': {'state': 'ready', 'state_message': 'Printer is ready'}, 'print_stats': {'state': 'standby', 'filename': '', 'print_duration': 0, 'total_duration': 0, 'filament_used': 0, 'message': ''}, 'virtual_sdcard': {'file_path': None, 'progress': 0, 'file_position': 0, 'file_size': 0, 'is_active': False}, 'pause_resume': {'is_paused': False}, 'idle_timeout': {'state': 'Idle', 'printing_time': 0, 'idle_timeout': 600}, 'fan': {'speed': 0}, 'extruder': {'temperature': 24.2, 'target': 0, 'pressure_advance': .25, 'can_extrude': False}, 'heater_bed': {'temperature': 23.1, 'target': 0}, 'gcode_move': {'speed_factor': 1., 'extrude_factor': 1., 'homing_origin': [0, 0, 0, 0], 'gcode_position': [117.5, 117.5, 10, 0]}, 'motion_report': {'live_position': [117.5, 117.5, 10, 0]}, 'toolhead': {'homed_axes': '', 'position': [0, 0, 0, 0], 'axis_minimum': [0, 0, -3, 0], 'axis_maximum': [237, 237, 250, 0], 'max_velocity': 600, 'max_accel': 3000}, 'bed_mesh': {'profile_name': 'default', 'probed_matrix': MESH, 'mesh_matrix': fine(MESH), 'mesh_min': [15, 15], 'mesh_max': [188, 191]}, 'screws_tilt_adjust': {'error': False, 'max_deviation': None, 'results': {}}, 'manual_probe': {'is_active': False, 'z_position': None}, 'firmware_retraction': {'retract_length': 5., 'retract_speed': 40., 'unretract_extra_length': 0, 'unretract_speed': 40}}
         self.cfg = {'extruder': {'max_temp': 250, 'min_extrude_temp': 170, 'max_extrude_only_distance': 100}, 'heater_bed': {'max_temp': 130}, 'fan': {}, 'virtual_sdcard': {}, 'pause_resume': {}, 'firmware_retraction': {}, 'stepper_z': {'position_endstop': 0.5}, 'printer': {'max_velocity': 600, 'max_accel': 3000}, 'idle_timeout': {'timeout': 600}, 'bltouch': {'z_offset': 1.65, 'x_offset': -42., 'y_offset': -10., 'samples': 3, 'samples_tolerance': .06}, 'bed_mesh': {'probe_count': [5, 5], 'mesh_min': [15, 15], 'mesh_max': [188, 191]}, 'screws_tilt_adjust': {'screw1': [70, 35.5], 'screw1_name': 'front left screw', 'screw2': [236, 35.5], 'screw2_name': 'front right screw', 'screw3': [236, 207.5], 'screw3_name': 'rear right screw', 'screw4': [70, 207.5], 'screw4_name': 'rear left screw'}}
@@ -70,6 +70,7 @@ class Fake:
                 elif m == 'gcode/script': await self.gcode(p['script']); res = {}
                 elif m.startswith('pause_resume/'): self.log.append(m); k = m[13:]; self.put(print_stats={'state': {'pause': 'paused', 'resume': 'printing', 'cancel': 'cancelled'}[k]}); res = {}
                 elif m == 'emergency_stop': self.log.append(m); self.put(webhooks={'state': 'shutdown', 'state_message': 'Shutdown due to webhooks request\nOnce the underlying issue is corrected, use the FIRMWARE_RESTART'}); res = {}
+                elif m in self.stuck: self.log.append(m); await asyncio.sleep(3600)
                 else: self.log.append(m); res = {}
                 send({'id': i, 'result': res})
             except Exception as e: send({'id': i, 'error': {'message': str(e)}})
@@ -96,6 +97,7 @@ class Fake:
         elif u.path.startswith('/machine/update/'):
             if 'status' in u.path: res = {'version_info': {'blueprint': self.updates}} if self.updates is not None else {'version_info': {}}
             else: self.log.append(u.path + '?' + u.query)
+        elif u.path == '/machine/services/restart': self.log.append(u.path + '?' + u.query)
         elif u.path == '/machine/proc_stats': res = {'cpu_temp': 34.8, 'throttled_state': {'flags': ['Previously Under-Volted']}, 'system_uptime': 28056, 'system_memory': {'total': 943120, 'used': 213276}}
         elif u.path == '/printer/print/start': self.log.append('start ' + q['filename']); self.put(print_stats={'state': 'printing', 'filename': q['filename'], 'print_duration': 0, 'filament_used': 0}, extruder={'target': 210}, heater_bed={'target': 60}, virtual_sdcard={'file_path': G + q['filename'], 'file_size': os.path.getsize(G + q['filename']), 'file_position': 0})
         b = raw or json.dumps({'result': res}).encode(); w.write(b'HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n' % len(b) + b); await w.drain(); w.close()

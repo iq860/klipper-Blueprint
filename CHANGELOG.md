@@ -1,4 +1,7 @@
 # Changelog
+## 0.9.4 (26 December 2026)
+- Restart now works after an emergency stop in the middle of homing. Klipper can hang there and ignore every command, so the screen restarts its service instead.
+
 ## 0.9.3 (26 December 2026)
 - Works with printers set up differently: height maps of any size, round beds, three to eight screws, no probe, no bed heater, no macros.
 - Temperature and filament limits come from your own printer.cfg.

@@ -103,6 +103,7 @@ Settings are in `blueprint.conf`, next to `printer.cfg`. Set `load_mm` to your f
 | "Waiting for the Pi" for more than 2 minutes | `systemctl status blueprint`, and check that Klipper says ready |
 | Klipper log: "no screen relay" | Step 3 hasn't worked yet. Printing works as normal |
 | Strange symbols or missing large numbers | Step 4 hasn't worked yet. Until then set `custom_font: False` |
+| Klipper ignores Restart in Mainsail after an emergency stop | Press Restart on the screen, or restart the Klipper service from Mainsail's power menu |
 | The knob goes the wrong way | System > Screen > Knob |
 | "Timer too close" | Please open an issue with your `klippy.log`. Check the Pi's power supply too |
 

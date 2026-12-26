@@ -161,8 +161,19 @@ class App:
         if self.readonly: return self.fail(Refused('PREVIEW'))
         async def work():
             await self.announce('Restarting', 'Klipper reads its settings again.' if g == 'RESTART' else 'Klipper and the printer board start again.')
-            await self.quiet('gcode/restart' if g == 'RESTART' else 'gcode/firmware_restart')
+            await self.klipper_restart('gcode/restart' if g == 'RESTART' else 'gcode/firmware_restart')
         self.spawn(work())
+    async def klipper_restart(self, method):
+        """Klipper can't restart itself while a command hangs, for example after a stop in the middle of homing.
+        Then its service is started again instead, through Moonraker."""
+        try: return await self.k.call(method, {}, 6)
+        except Closed: return   # it went away to restart, as asked
+        except Refused as e: log.info('%s: %s', method, e)
+        if self.P.link != 'ready' or self.P.g('webhooks', 'state', 'ready') == 'ready': return   # it did restart, or it is no fault
+        log.info('Klipper is stuck: restarting its service'); self.hurt = False   # a person asked for this restart
+        await self.announce('Restarting', 'Klipper was stuck. Starting it from scratch.', 25)
+        try: await self.web.post('/machine/services/restart?service=klipper')
+        except (Closed, Refused) as e: self.home(); self.fail(e)
     def save(self, first=''):
         if self.readonly: return self.fail(Refused('PREVIEW'))
         async def work():
@@ -319,7 +330,7 @@ class App:
             await asyncio.sleep(wait)
             if self.away() and self.board_here():
                 log.info('printer board was away: restarting it'); wait = min(60, wait * 2)
-                await self.quiet('gcode/firmware_restart'); await asyncio.sleep(8)
+                await self.klipper_restart('gcode/firmware_restart'); await asyncio.sleep(8)
 
     def board_here(self): return bool(glob.glob('/dev/serial/by-id/*'))
 
