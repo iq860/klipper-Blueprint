@@ -17,6 +17,7 @@ When you move an Ender 3 V2 to Klipper, its 4.3" colour screen stops working. I 
 - You can change speed, flow, fan, temperatures, nozzle height, pressure advance and retraction during a print.
 - Load, unload or push filament, or dry it on the bed with a countdown.
 - The screw check tells you which screw to turn, which way, and how far in minutes on a clock face. There's also a 3D height map, a paper test and a probe test.
+- Started one by mistake? Cancel ends homing, warming up or probing after the current move, lifts the nozzle and puts the heaters back. No emergency stop, no restart.
 - On long prints it can sleep and show only a few dimmed numbers. When the printer is idle, the backlight goes off completely.
 - Errors are explained in plain words, and it reconnects by itself after you switch the printer off and on.
 - Updates show up in Mainsail or Fluidd with everything else, or you can install them from the screen.
@@ -103,6 +104,7 @@ Settings are in `blueprint.conf`, next to `printer.cfg`. Set `load_mm` to your f
 | "Waiting for the Pi" for more than 2 minutes | `systemctl status blueprint`, and check that Klipper says ready |
 | Klipper log: "no screen relay" | Step 3 hasn't worked yet. Printing works as normal |
 | Strange symbols or missing large numbers | Step 4 hasn't worked yet. Until then set `custom_font: False` |
+| Cancelling takes a while | Cancel waits for the current move to end. Homing from high up can take a while. Emergency stop is always there if you can't wait |
 | Klipper ignores Restart in Mainsail after an emergency stop | Press Restart on the screen, or restart the Klipper service from Mainsail's power menu |
 | The knob goes the wrong way | System > Screen > Knob |
 | "Timer too close" | Please open an issue with your `klippy.log`. Check the Pi's power supply too |

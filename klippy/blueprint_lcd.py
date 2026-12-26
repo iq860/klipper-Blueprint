@@ -8,9 +8,10 @@
 # API: blueprint_lcd/subscribe {response_template}  -> events
 #      blueprint_lcd/send {data: base64}            -> {queued}
 #      blueprint_lcd/beep {ms}
+#      blueprint_lcd/cancel  -> {cancelled}, once the printer has let go
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
-import base64, functools, logging
+import base64, functools, logging, re
 
 CHUNK = 40           # a Klipper message holds 64 bytes in all; never exceed it
 WINDOW_MARGIN = 64
@@ -22,6 +23,16 @@ MASK = 0xffffffff
 # Lets every timed command (heaters, motors, probe) go first, like Klipper's own
 # displays do. Without it a large redraw can make one late: "Timer too close".
 BACKGROUND = 0x7fffffff00000000
+
+# Cancelling homing, probing and warming up. Klipper runs one command at a time
+# and has no way to end one early, except for an emergency stop. But it asks its
+# modules after every homing or probing move whether something is wrong, and
+# reports the temperature once a second while it waits. An ordinary command
+# error raised there ends the whole procedure the normal way: the probe is put
+# away, the motors stay in step and no restart is needed.
+CANCELLED = "Cancelled on the screen"
+TEMPERATURES = re.compile(r'^[A-Z]\d*:-?[\d.]+ /')
+SAFE_Z = 10.
 
 def guarded(func):
     @functools.wraps(func)
@@ -67,16 +78,19 @@ class BlueprintLCD:
         self.usable = False
         self.clients = {}
         self.knob = None
+        self.cancel = False
         self.send_cmd = self.beep_cmd = self.query_cmd = None
         self.pump_timer = self.reactor.register_timer(self._pump)
         self.mcu.register_config_callback(self._build_config)
         self.printer.register_event_handler('klippy:connect', self._connect)
+        self.printer.register_event_handler('klippy:ready', self._ready)
         self.printer.register_event_handler('klippy:disconnect',
                                             self._disconnect)
         wh = self.printer.lookup_object('webhooks')
         wh.register_endpoint('blueprint_lcd/subscribe', self._wh_subscribe)
         wh.register_endpoint('blueprint_lcd/send', self._wh_send)
         wh.register_endpoint('blueprint_lcd/beep', self._wh_beep)
+        wh.register_endpoint('blueprint_lcd/cancel', self._wh_cancel)
 
     def _build_config(self):
         if self.mcu.try_lookup_command('blueprint_lcd_query') is None:
@@ -245,6 +259,66 @@ class BlueprintLCD:
         ms = web_request.get_int('ms', 20)
         if self.usable:
             self.beep_cmd.send([max(0, min(500, ms))], reqclock=BACKGROUND)
+
+    # ---- cancel ----
+    @guarded
+    def _ready(self):
+        # As late as possible, so that every other module has done its part
+        # of the move before the error is raised
+        self.printer.register_event_handler('homing:homing_move_end',
+                                            self._move_end)
+        self.printer.lookup_object('gcode').register_output_handler(
+            self._output)
+
+    def _move_end(self, hmove):
+        if self.cancel:
+            raise self.printer.command_error(CANCELLED)
+
+    def _output(self, msg):
+        if self.cancel and TEMPERATURES.match(msg):
+            raise self.printer.command_error(CANCELLED)
+
+    def _printing(self):
+        now = self.reactor.monotonic()
+        o = self.printer.lookup_object('print_stats', None)
+        if o is not None and o.get_status(now)['state'] in ('printing',
+                                                            'paused'):
+            return True
+        o = self.printer.lookup_object('virtual_sdcard', None)
+        return o is not None and o.is_active()
+
+    @guarded_api
+    def _wh_cancel(self, web_request):
+        if self._printing():
+            raise web_request.error("blueprint_lcd: a print is running")
+        if self.cancel:
+            raise web_request.error("blueprint_lcd: already cancelling")
+        gcode = self.printer.lookup_object('gcode')
+        mutex = gcode.get_mutex()
+        self.cancel = busy = mutex.test()
+        try:
+            with mutex:   # ours as soon as the running command has ended
+                self.cancel = False
+                if busy and not self.printer.is_shutdown():
+                    self._tidy_up(gcode)
+        finally:
+            self.cancel = False
+        web_request.send({'cancelled': busy})
+
+    def _tidy_up(self, gcode):
+        """Leave the nozzle clear of the bed."""
+        try:
+            now = self.reactor.monotonic()
+            o = self.printer.lookup_object('manual_probe', None)
+            if o is not None and o.get_status(now).get('is_active'):
+                gcode.run_script_from_command('ABORT')
+            toolhead = self.printer.lookup_object('toolhead')
+            st = toolhead.get_status(now)
+            if ('z' in st['homed_axes'] and toolhead.get_position()[2] < SAFE_Z
+                    and st['axis_maximum'][2] >= SAFE_Z):
+                toolhead.manual_move([None, None, SAFE_Z], 5.)
+        except self.printer.command_error as e:
+            logging.info("blueprint_lcd: after cancel: %s", e)
 
 def load_config(config):
     return BlueprintLCD(config)

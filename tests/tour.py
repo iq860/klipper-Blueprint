@@ -85,7 +85,7 @@ async def main():
     await t.pick('Move'); await t.shot('Move_unhomed'); await t.press(); await t.shot('Notice')
     ev = asyncio.Event()
     async def wait(_): await ev.wait()
-    f.hold['G28'] = wait; await t.press(); await t.settle(.2); await t.shot('Working'); await t.press(); await t.shot('StopNow'); await t.hold(); ev.set(); f.hold = {}; await t.settle(.3); t.at(S.Move); await t.press(); await t.turn(3); await t.settle(.3); await t.shot('Move'); assert f.st['gcode_move']['gcode_position'][0] == 147.5, f.st['gcode_move']; await t.press(); await t.hold()
+    f.hold['G28'] = wait; await t.press(); await t.settle(.2); await t.shot('Working'); await t.pick('s'); await t.shot('StopNow'); await t.hold(); t.at(S.Working); await t.turn(-1); await t.press(); await t.shot('Cancelling'); t.at(S.Working); await t.settle(1.4); t.at(S.Move); assert 'blueprint_lcd/cancel' in L and 'emergency_stop' not in L; f.hold = {}; await t.press(); await t.press(); await t.settle(.4); t.at(S.Move); await t.press(); await t.turn(3); await t.settle(.3); await t.shot('Move'); assert f.st['gcode_move']['gcode_position'][0] == 147.5, f.st['gcode_move']; await t.press(); await t.hold()
     # level
     await t.pick('Level'); await t.shot('LevelMenu'); pos = [(70, 35.5), (236, 35.5), (236, 207.5)]; ev2 = asyncio.Event()
     async def probe(fk):
@@ -97,6 +97,9 @@ async def main():
     async def mesh(fk):
         for k in range(13): j, i = divmod(k, 5); i = i if j % 2 == 0 else 4 - i; fk.put(motion_report={'live_position': [15 + 43.25 * i + 42, 15 + 44 * j + 10, 5, 0]}); await asyncio.sleep(.09); a.touch()
         await ev3.wait()
+    # cancel while the bed warms up for a new map: back to the page before, bed off again, old map loaded again, no emergency stop
+    async def warm(fk): fk.put(heater_bed={'target': 60, 'temperature': 31}, bed_mesh={'profile_name': '', 'profiles': {'default': {'points': f.st['bed_mesh']['probed_matrix']}}}); await asyncio.sleep(99)
+    f.put(heater_bed={'target': 0}); f.hold['M190'] = warm; n0 = len(L); await t.press(); await t.pick('y'); await t.settle(.4); await t.shot('Mapping_warm'); await t.press(); await t.settle(1.7); t.at(S.Map); new = L[n0:]; assert 'SET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=0' in new and 'BED_MESH_PROFILE LOAD="default"' in new and 'BED_MESH_CALIBRATE' not in new and 'emergency_stop' not in new, new; f.hold = {}; f.put(bed_mesh={'profile_name': 'default'}, heater_bed={'target': 60, 'temperature': 60}); await t.settle(.2)
     f.hold['BED_MESH_CALIBRATE'] = mesh; await t.press(); await t.pick('y'); await asyncio.sleep(1.8); await t.shot('Mapping'); ev3.set(); await t.settle(.3); await t.shot('Save'); await t.pick('n'); t.at(S.Map); f.hold = {}; await t.hold()
     # after a restart Klipper has no map loaded: show the saved one, and say so
     keep = dict(f.st['bed_mesh']); SAVED = [[.014, .017, .054, .052, -.028], [-.001, .039, .047, .019, .009], [-.016, -.028, .044, -.006, .037], [-.013, .007, .039, -.058, .079], [.022, .059, .054, .029, -.003]]

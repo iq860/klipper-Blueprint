@@ -165,7 +165,7 @@ class Page:
 
     def bar(self, x, y, w, p, c=YELLOW):
         self.line([(x, y - 7), (x, y + 7)], LINE); self.line([(x + w, y - 7), (x + w, y + 7)], LINE); e = int(x + w * max(0, min(1, p)))
-        self.add((x, y - 2, x + w, y + 2), (d.rect(c, x, y - 2, e, y + 2) if e > x else b'') + (d.rect(NAVY, e + 1, y - 2, x + w - 1, y - 1) + d.rect(LINE, e + 1, y, x + w - 1, y) + d.rect(NAVY, e + 1, y + 1, x + w - 1, y + 2) if e < x + w - 2 else b''), True)
+        self.add((x, y - 2, x + w, y + 2), (d.rect(c, x + 1, y - 2, e, y + 2) if e > x else b'') + (d.rect(NAVY, e + 1, y - 2, x + w - 1, y - 1) + d.rect(LINE, e + 1, y, x + w - 1, y) + d.rect(NAVY, e + 1, y + 1, x + w - 1, y + 2) if e < x + w - 2 else b''), True)
 
     def ruler(self, y, lo, hi, was, now):
         self.line([(16, y), (256, y)], LINE)

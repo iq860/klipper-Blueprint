@@ -31,7 +31,7 @@ class App:
             except (ValueError, OSError): pass
         self.P = Printer(conf); self.painter = Painter(); self.stack = [S.Loading(self)]; self.k = None; self.web = Moonraker(conf['moonraker']); self.address = ''
         self.dirty = asyncio.Event(); self.soon = asyncio.Event(); self.idle = True; self.relay = panel is not None; self.lines_to = None; self.pending = {}; self.value = 0; self.nudge = 0; self.photos = {}; self.asked = set(); self.hist = {}
-        self.part = PartWorker(self.touch_threadsafe); self.busy = 0; self.last_input = time.time(); self.down_at = None; self.held = False; self.was = {}; self.sleeping = False; self.temps = {}; self.last_turn = 0; self.tasks = set(); self.light = None; self.sent = 0; self.jogging = None; self.last_send = 0; self.waiting = False; self.hurt = False; self.auto = False; self.storing = False
+        self.part = PartWorker(self.touch_threadsafe); self.busy = 0; self.last_input = time.time(); self.down_at = None; self.held = False; self.was = {}; self.sleeping = False; self.temps = {}; self.last_turn = 0; self.tasks = set(); self.light = None; self.sent = 0; self.jogging = None; self.last_send = 0; self.waiting = False; self.hurt = False; self.cancelling = False; self.before = None; self.auto = False; self.storing = False
         self.busy_since = 0; self.address = ''; self.asked_updates = 0
 
     # ---- small helpers used by the screens ----
@@ -60,6 +60,7 @@ class App:
     def need_home(self): self.go(S.Confirm(self, 'Not yet', 'Home the printer first, so it knows where the nozzle is.', 'Home now', self.home_all, safe=False))
     def home_all(self): self.run('G28', 'Homing', 'Finding the bed corner')
     def ask_stop(self): self.go(S.Confirm(self, 'Stop now?', 'Heaters and motors switch off at once. The printer needs a restart and must home again.', 'Stop now', self.estop, 'Keep going', color=S.RED))
+    def ways_out(self): return [('c', 'Cancel', self.cancel), ('s', 'Emergency stop', self.ask_stop)]
     def ask_save(self, body): self.go(S.Confirm(self, 'Save this?', body, 'Save', self.save, 'Not now', safe=False, icon='save'))
     def ready_bed(self, title, body, act):
         if self.P.active: return self.notice('Print is running', 'This has to wait until the print has ended.')
@@ -100,13 +101,14 @@ class App:
 
     def run(self, script, busy=None, body='', then=None, soon=False):
         scr = None
+        if not self.busy: self.before = (self.P.bed[1], self.P.nozzle[1], self.P.g('bed_mesh', 'profile_name') or '')
         if busy and not self.readonly: scr = S.Working(self, busy, body); self.go(scr)
         async def work():
             self.busy += 1
             try:
                 await self.gcode(script); then and then()
             except (Closed, Refused) as e:
-                if not (soon and isinstance(e, Closed)): self.fail(e)
+                if not (soon and isinstance(e, Closed)) and 'Cancelled on the screen' not in str(e): self.fail(e)
             finally:
                 self.busy -= 1
                 if scr in self.stack: self.stack.remove(scr)
@@ -155,6 +157,29 @@ class App:
                 if self.readonly: raise Refused('PREVIEW')
                 await self.web.post('/printer/print/start?filename=' + quote(path))
             except (Closed, Refused) as e: self.fail(e)
+        self.spawn(work())
+    def cancel(self):
+        """End homing, probing or warming up without an emergency stop. Whatever the procedure changed is put back."""
+        if self.readonly: return self.fail(Refused('PREVIEW'))
+        if self.cancelling: return
+        self.cancelling = True; was = self.top; wait = S.Working(self, 'Cancelling', 'Ends after this move. Nothing else to do.', stop=False); self.go(wait); before = self.before
+        async def work():
+            try:
+                await self.k.call('blueprint_lcd/cancel', {}, 180)
+                put = ['SET_HEATER_TEMPERATURE HEATER=%s TARGET=%d' % (h, t or 0) for h, t, now in (('heater_bed', before[0], self.P.bed[1]), ('extruder', before[1], self.P.nozzle[1])) if (t or 0) < (now or 0)] if before else []
+                if before and before[2] in (self.P.g('bed_mesh', 'profiles') or {}) and not self.P.g('bed_mesh', 'profile_name'): put.append('BED_MESH_PROFILE LOAD="%s"' % before[2])
+                if put: await self.gcode('\n'.join(put))
+            except Closed: pass
+            except Refused as e:
+                log.info('cancel: %s', e)
+                if self.P.g('webhooks', 'state', 'ready') == 'ready' and was in self.stack: self.ask_stop()
+                return
+            finally:
+                self.cancelling = False
+                if wait in self.stack: self.stack.remove(wait)
+                self.touch()
+            for x in [x for x in self.stack[1:] if x is was]: self.stack.remove(x); x.leave()
+            self.touch()
         self.spawn(work())
     def estop(self): self.spawn(self.quiet('emergency_stop')) if not self.readonly else self.fail(Refused('PREVIEW'))
     def restart(self, g):

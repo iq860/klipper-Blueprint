@@ -122,12 +122,12 @@ class Confirm(Screen):
 
 
 class Working(Screen):
-    """Shown while the printer does something that can't be interrupted."""
-    def __init__(self, a, title, body='', progress=None): super().__init__(a); self.t, self.b, self.pr, self.t0 = title, body, progress, time.time()
+    """Shown while the printer does something and can't take other orders."""
+    def __init__(self, a, title, body='', progress=None, stop=True): super().__init__(a); self.t, self.b, self.pr, self.t0, self.stop = title, body, progress, time.time(), stop
     def draw(self, p):
         art.printer(p); p.text(12, 260, self.t, 5 if len(self.t) <= 15 else 3); p.para(12, 298, self.b, 2)
-        f = self.pr() if self.pr else 1 - math.exp(-(time.time() - self.t0) / 20); p.bar(16, 356, 240, round(f, 2)); p.text(12, 376, 'Keep your hands clear', 2, WHITE); p.acts([('s', 'Emergency stop', self.a.ask_stop)])
-    def back(self): self.a.ask_stop()
+        f = self.pr() if self.pr else 1 - math.exp(-(time.time() - self.t0) / 20); p.bar(16, 356, 240, round(f, 2)); p.text(12, 376, 'Keep your hands clear', 2, WHITE); p.acts(self.a.ways_out() if self.stop else [('s', 'Emergency stop', self.a.ask_stop)])
+    def back(self): self.a.cancel() if self.stop else self.a.ask_stop()
 
 
 class Restarting(Screen):
@@ -476,8 +476,8 @@ class Probing(Screen):
         q = [at(s) for s in sc]
         for i in range(len(q) - 1): (p.line([q[i], q[i + 1]], YELLOW, 2) if sc[i + 1]['n'] in self.seen else p.dash(q[i], q[i + 1]))
         for s, (x, y) in zip(sc, q): p.balloon(x, y, s['n'], s['n'] in self.seen)
-        cur = sc[len(self.seen) - 1] if self.seen else None; t = 'Warming the bed' if heat else '%d %s' % (cur['n'], cur['name']) if cur else 'Homing'; p.text(12, 280, t, 3); p.text(12, 310, 'Bed %d° of %d°' % (round(b), bt) if heat else 'Screw %d of %d' % (len(self.seen), len(sc)) if cur else 'Finding the bed', 1, LINE); p.bar(16, 346, 240, b / max(1, bt) * .3 if heat else .3 + .7 * len(self.seen) / max(1, len(sc))); p.grid2([('Bed', '%d°' % round(b), 0), ('Taps each', '%d' % (P.probe('samples', 1) or 1), 0)], 374, 58); p.acts([('s', 'Stop', self.a.ask_stop)])
-    def back(self): self.a.ask_stop()
+        cur = sc[len(self.seen) - 1] if self.seen else None; t = 'Warming the bed' if heat else '%d %s' % (cur['n'], cur['name']) if cur else 'Homing'; p.text(12, 280, t, 3); p.text(12, 310, 'Bed %d° of %d°' % (round(b), bt) if heat else 'Screw %d of %d' % (len(self.seen), len(sc)) if cur else 'Finding the bed', 1, LINE); p.bar(16, 346, 240, b / max(1, bt) * .3 if heat else .3 + .7 * len(self.seen) / max(1, len(sc))); p.grid2([('Bed', '%d°' % round(b), 0), ('Taps each', '%d' % (P.probe('samples', 1) or 1), 0)], 374, 58); p.acts(self.a.ways_out())
+    def back(self): self.a.cancel()
 
 
 def heat(v, top=.082):
@@ -568,8 +568,8 @@ class Mapping(Screen):
         p.head('New height map', 'Bed at %d°' % round(b)); p.fill(24, 62, 225, 201, NAVY, WHITE)
         for i, j, _, _ in pts: x, y = 48 + i * 176 / max(1, cols - 1), 242 - j * 160 / max(1, rows - 1); p.disc(x, y, dot, YELLOW, YELLOW) if (i, j) in self.seen else p.arc(x, y, dot, c=LINE)
         if last: i, j = last; art.hot(p, 48 + i * 176 / max(1, cols - 1), 238 - j * 160 / max(1, rows - 1))
-        p.text(12, 272, str(n), 7, YELLOW); p.text(22 + 24 * len(str(n)), 292, 'of %d points' % tot if not heating else 'warming the bed', 2, LINE); p.bar(16, 342, 240, n / tot); el = time.time() - self.t if self.t else 0; p.grid2([('Left', hm(el / (n - 1) * (tot - n)) if n > 2 else '--', 0), ('Bed', '%d°' % round(b), 0)], 374, 58); p.acts([('s', 'Stop', self.a.ask_stop)])
-    def back(self): self.a.ask_stop()
+        p.text(12, 272, str(n), 7, YELLOW); p.text(22 + 24 * len(str(n)), 292, 'of %d points' % tot if not heating else 'warming the bed', 2, LINE); p.bar(16, 342, 240, n / tot); el = time.time() - self.t if self.t else 0; p.grid2([('Left', hm(el / (n - 1) * (tot - n)) if n > 2 else '--', 0), ('Bed', '%d°' % round(b), 0)], 374, 58); p.acts(self.a.ways_out())
+    def back(self): self.a.cancel()
 
 
 class ZOffset(Screen):
@@ -601,10 +601,10 @@ class Probe(Screen):
         p.text(180, 60, '%+.3f' % dv, 1, LINE, align='right', w=80); p.text(180, 204, '%+.3f' % -dv, 1, LINE, align='right', w=80)
         if f: r = f['range']; lim = self.P.probe('samples_tolerance', .06) or .06; p.grid2([('Spread', '%.3f mm' % r, 1), ('Result', 'Good' if r <= .025 else 'Usable' if r <= lim else 'Too much', 0), ('Highest', '%+.3f' % (f['maximum'] - mid), 0), ('Lowest', '%+.3f' % (f['minimum'] - mid), 0)], 246, 62); p.para(12, 384, 'Under 0.025 mm is fine' if r <= .025 else 'Check that the probe is tight and its pin is clean.', 1)
         else: p.text(12, 250, '%d of 10' % len(z) if z else 'Homing first', 3); p.bar(16, 300, 240, len(z) / 10)
-        p.acts([('a', 'Again', self.again), ('b', 'Back', self.back)] if f else [('s', 'Stop', self.a.ask_stop)])
+        p.acts([('a', 'Again', self.again), ('b', 'Back', self.back)] if f else self.a.ways_out())
     def again(self): self.a.swap(Probe(self.a))
     def leave(self): self.a.lines_to = None
-    def back(self): self.a.back() if self.done else self.a.ask_stop()
+    def back(self): self.a.back() if self.done else self.a.cancel()
 
 
 # ---------------------------------------------------------------- system

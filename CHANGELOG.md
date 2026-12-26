@@ -1,4 +1,8 @@
 # Changelog
+## 0.9.5 (26 December 2026)
+- Homing, warming up, height maps, screw checks, probe tests and the start of a paper test now have a Cancel button. The current move ends, the probe goes away, the nozzle lifts clear of the bed, and heaters and height map go back to how they were. The printer doesn't need a restart.
+- Emergency stop is still there, as a separate button.
+
 ## 0.9.4 (26 December 2026)
 - Restart now works after an emergency stop in the middle of homing. Klipper can hang there and ignore every command, so the screen restarts its service instead.
 
