@@ -6,7 +6,7 @@
 <img src="docs/images/start.png" width="265" alt="The start-up screen">
 </p>
 
-When you move an Ender 3 V2 to Klipper, its 4.3" colour screen stops working. I wanted mine back, so I built Blueprint, which turns it into a full Klipper interface. The screen stays plugged into the mainboard where Creality put it. You don't need to rewire anything, add a board or use any of the Pi's pins.
+When you move an Ender 3 V2 to Klipper, its 4.3" colour screen stops working. I wanted mine back, and I wanted it to look good. Blueprint turns it into a full Klipper interface drawn like an engineering blueprint: navy paper, fine white lines, and your part building up in yellow as it prints. The screen stays plugged into the mainboard where Creality put it. You don't need to rewire anything, add a board or use any of the Pi's pins.
 
 <p align="center"><img src="docs/images/real.jpg" width="380" alt="Two photos of the real screen on my Ender 3 V2: the file list and the height map"><br><sub>The real screen on my printer</sub></p>
 
@@ -118,6 +118,10 @@ Settings are in `blueprint.conf`, next to `printer.cfg`. Set `load_mm` to your f
 - **The program** (`blueprint/`) is separate from Klipper, so if it stops, your print carries on. It sends only what changed: 25 bytes for a temperature, typically 3 to 10 KB for a layer.
 - **The part view** (`native/partview.c`) reads the G-code once and paints it line by line.
 
+## Similar projects
+- [klipper-dwin-ui](https://github.com/andersevenrud/klipper-dwin-ui) and [Petrel](https://github.com/sezgynus/Petrel) also bring this screen to Klipper. They wire it to the Pi or a small extra board, so you don't have to flash the mainboard for the screen. Petrel has started to support DACAI screens too, so try it if you have one.
+- Choose Blueprint if you want to leave the screen on its original cable and watch your part being drawn.
+
 ## Developing
     python3 tests/make_gcode.py     # small test parts
     python3 tests/tour.py           # walks every page with the knob, compares every update with a full redraw
@@ -127,6 +131,6 @@ Settings are in `blueprint.conf`, next to `printer.cfg`. Set `load_mm` to your f
 The program draws on a virtual screen that reads the exact bytes the real one gets. Pull requests are welcome. Support for DACAI and TJC screens or other boards would help most.
 
 ## Thanks
-This builds on [klipper-dwin-ui](https://github.com/andersevenrud/klipper-dwin-ui) (font and icon file layout), Petrel (hardware notes on the T5UIC1), [E4ST2W3ST and jpcurti](https://github.com/jpcurti/ender3-v3-se-klipper-with-display) (who proved a screen can work through the mainboard), Marlin (the command set), Klipper and Moonraker. Font: IBM Plex Mono, SIL Open Font License.
+This builds on [klipper-dwin-ui](https://github.com/andersevenrud/klipper-dwin-ui) (font and icon file layout), [Petrel](https://github.com/sezgynus/Petrel) (hardware notes on the T5UIC1), [E4ST2W3ST and jpcurti](https://github.com/jpcurti/ender3-v3-se-klipper-with-display) (who proved a screen can work through the mainboard), Marlin (the command set), Klipper and Moonraker. Font: IBM Plex Mono, SIL Open Font License.
 
 Developed by [iQ860](https://github.com/iq860). [GPLv3](LICENSE). Not affiliated with Creality, Klipper or DWIN. You use it at your own risk.
