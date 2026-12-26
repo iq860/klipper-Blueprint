@@ -109,10 +109,9 @@ def cover():
     x = 604
     e = sh.text(x, 226, 'BLUEPRINT', BOLD, 98, WHITE, 8.6); sh.line((x + 2, 254), (e - 2, 254), c=YELLOW, w=5); sh.text(x + 2, 298, 'for Klipper', REG, 34, LINE, 3)
     sh.text(x + 2, 366, 'Your Ender 3 V2’s original screen,', REG, 25, WHITE); sh.text(x + 2, 400, 'back at work.', REG, 25, YELLOW)
-    a, b, m = x + 2, e - 2, 446; w = b - a; sh.rect(a, m, b, 534, w=2.2, fill=NAVY); t = [a, a + w * .37, a + w * .74]
+    a, b, m = x + 2, e - 2, 446; w = b - a; sh.rect(a, m, b, 534, w=2.2, fill=NAVY); t = [a + w * i / 4 for i in range(4)]
     for q in t[1:]: sh.line((q, m), (q, 534), w=1.8)
-    for q, (h, v) in zip(t, (('Developed by', 'iQ860'), ('Cable', 'Original'), ('Printed', '%d %%' % round(top / HT * 100)))): sh.text(q + 16, m + 28, h, REG, 17, LINE); sh.text(q + 16, m + 60, v, BOLD, 28, YELLOW if '%' in v else WHITE)
-    p, q = t[2] + 17, b - 17; sh.line((p, m + 74), (q, m + 74), c=SOFT, w=5); sh.line((p, m + 74), (p + (q - p) * top / HT, m + 74), c=YELLOW, w=5)
+    for q, (h, v) in zip(t, (('Developed by', 'iQ860'), ('New parts', 'None'), ('New cables', 'None'), ('Rewiring', 'None'))): sh.text(q + 14, m + 30, h, REG, 17, LINE); sh.text(q + 14, m + 66, v, BOLD, 28, YELLOW if v == 'None' else WHITE)
     return sh.done()
 
 
