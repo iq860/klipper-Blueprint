@@ -139,4 +139,4 @@ This builds on [klipper-dwin-ui](https://github.com/andersevenrud/klipper-dwin-u
 ## Support
 Blueprint is free. If it's useful to you, you can support it with [PayPal](https://paypal.me/hossamr88). A star on GitHub or a report from your printer helps just as much.
 
-Developed by [iQ860](https://github.com/iq860). [GPLv3](LICENSE). Not affiliated with Creality, Klipper or DWIN. You use it at your own risk.
+<p align="center"><img src="docs/images/icon.png" width="112" alt="The Blueprint icon: a letter B being printed"><br>Developed by <a href="https://github.com/iq860">iQ860</a> · <a href="LICENSE">GPLv3</a><br><sub>Not affiliated with Creality, Klipper or DWIN. You use it at your own risk.</sub></p>
