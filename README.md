@@ -133,4 +133,7 @@ The program draws on a virtual screen that reads the exact bytes the real one ge
 ## Thanks
 This builds on [klipper-dwin-ui](https://github.com/andersevenrud/klipper-dwin-ui) (font and icon file layout), [Petrel](https://github.com/sezgynus/Petrel) (hardware notes on the T5UIC1), [E4ST2W3ST and jpcurti](https://github.com/jpcurti/ender3-v3-se-klipper-with-display) (who proved a screen can work through the mainboard), Marlin (the command set), Klipper and Moonraker. Font: IBM Plex Mono, SIL Open Font License.
 
+## Support
+Blueprint is free. If it's useful to you, you can support it with [PayPal](https://paypal.me/hossamr88). A star on GitHub or a report from your printer helps just as much.
+
 Developed by [iQ860](https://github.com/iq860). [GPLv3](LICENSE). Not affiliated with Creality, Klipper or DWIN. You use it at your own risk.
