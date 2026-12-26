@@ -1,6 +1,10 @@
 <h1 align="center">Blueprint for Klipper</h1>
 <p align="center"><b>Your Ender 3 V2's own screen, back to life. On its original cable.</b><br>And it draws your part as it prints.</p>
-<p align="center"><img src="docs/images/building.gif" width="568" alt="Two parts building up layer by layer on the screen"></p>
+<p align="center">
+<img src="docs/images/building.gif" width="265" alt="A part building up layer by layer on the screen">
+<img src="docs/images/interface.gif" width="265" alt="A walk through the menus: files, live tuning, filament, bed levelling, height map and sleep">
+<img src="docs/images/start.png" width="265" alt="The start-up screen">
+</p>
 
 When you move an Ender 3 V2 to Klipper, its 4.3" colour screen goes dark. Blueprint turns it into a full Klipper interface: no rewiring, no extra board, no Pi pins. The screen stays plugged into the mainboard, exactly where Creality put it.
 
@@ -114,4 +118,4 @@ The program draws on a virtual screen that reads the exact bytes the real one ge
 ## Thanks
 Standing on the work of [klipper-dwin-ui](https://github.com/andersevenrud/klipper-dwin-ui) (font and icon file layout), Petrel (hardware notes on the T5UIC1), [E4ST2W3ST and jpcurti](https://github.com/jpcurti/ender3-v3-se-klipper-with-display) (who proved a screen can work through the mainboard), Marlin (the command set), Klipper and Moonraker. Font: IBM Plex Mono, SIL Open Font License.
 
-Developed by [iQ860](https://github.com/iq860), built together with Claude. [GPLv3](LICENSE). Not affiliated with Creality, Klipper or DWIN. You use it at your own risk.
+Developed by [iQ860](https://github.com/iq860). [GPLv3](LICENSE). Not affiliated with Creality, Klipper or DWIN. You use it at your own risk.
