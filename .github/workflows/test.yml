@@ -1,0 +1,15 @@
+name: tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: pip install pillow
+      - run: tests/firmware.sh
+      - run: python3 tests/make_gcode.py
+      - run: python3 tests/bare.py
+      - run: python3 tests/tour.py

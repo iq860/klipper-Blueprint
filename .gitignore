@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+native/*.so
+native/*.so.*
+tests/data/*.gcode
+camera/
+.DS_Store

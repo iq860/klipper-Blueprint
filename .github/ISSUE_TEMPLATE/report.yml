@@ -1,0 +1,16 @@
+name: It worked, or it didn't
+description: Both help. Please fill in what you know.
+body:
+  - type: input
+    attributes: { label: Printer and mainboard, placeholder: Ender 3 V2, 4.2.2, STM32F103 }
+    validations: { required: true }
+  - type: input
+    attributes: { label: What the label on the back of the screen says, placeholder: DMT48270C043_04WN }
+    validations: { required: true }
+  - type: input
+    attributes: { label: Klipper version and Pi model }
+  - type: textarea
+    attributes: { label: What happened, description: A photo of the screen helps a lot. }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Logs, description: "klippy.log, and: journalctl -u blueprint -n 100" }
