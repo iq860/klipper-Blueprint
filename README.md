@@ -1,4 +1,4 @@
-<h1 align="center">Blueprint for Klipper</h1>
+<p align="center"><img src="docs/images/cover.png" alt="Blueprint for Klipper: your Ender 3 V2's original screen, back at work"></p>
 <p align="center"><b>Use your Ender 3 V2's original screen with Klipper, on its original cable.</b><br>It draws your part as it prints.</p>
 <p align="center">
 <img src="docs/images/building.gif" width="265" alt="A part building up layer by layer on the screen">

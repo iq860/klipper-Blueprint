@@ -1,5 +1,5 @@
 """The virtual screen in a browser (preview only, this computer only)."""
-import asyncio, io, urllib.parse
+import asyncio, io, os, urllib.parse
 
 HTML = b'''<!doctype html><meta charset=utf-8><title>Blueprint preview</title><style>body{margin:0;background:#1b1d21;color:#cfd6e0;font:15px/1.5 system-ui;display:flex;gap:36px;justify-content:center;align-items:center;min-height:100vh;flex-wrap:wrap}img{width:408px;height:720px;image-rendering:pixelated;border:14px solid #0b0c0e;border-radius:10px}.k{width:120px;height:120px;border-radius:60px;border:0;background:#30343b;color:#fff;font:600 15px system-ui;display:block;margin:0 auto 18px}main{max-width:300px;text-align:center}b{color:#fff}</style>
 <img id=s src=/screen alt="Printer screen"><main><button class=k id=k>Press</button><p><b>Scroll</b> over the screen or use the <b>arrow keys</b> to turn the knob.<br><b>Click</b> or <b>Enter</b> to press.<br><b>Esc</b> or a long press to go back.</p><p id=n></p></main>
@@ -22,6 +22,7 @@ async def serve(app, port):
             u = urllib.parse.urlparse(line[1]); q = dict(urllib.parse.parse_qsl(u.query)); body, ct = b'', 'text/plain'
             if host.split(':')[0] not in ('127.0.0.1', 'localhost'): raise ValueError('host')
             if u.path == '/': body, ct = HTML, 'text/html'
+            elif u.path == '/favicon.ico': body, ct = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets', 'favicon.png'), 'rb').read(), 'image/png'
             elif u.path == '/screen': b = io.BytesIO(); app.panel.view().save(b, 'PNG'); body, ct = b.getvalue(), 'image/png'
             elif u.path == '/wait':
                 for _ in range(200):
