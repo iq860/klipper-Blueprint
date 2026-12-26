@@ -21,7 +21,7 @@ def _load():
     for name, res, args in [('part_load', P, [C.c_char_p]), ('part_free', None, [P]), ('part_info', None, [P, F]),
                             ('part_seg_at', I, [P, C.c_uint32]), ('part_layer_of', I, [P, I]), ('part_layer_z', C.c_float, [P, I]),
                             ('part_layer_end', I, [P, I]), ('part_paint', I, [P, I]), ('part_view', I, [P, C.c_float, C.c_float, I, I, I, F]),
-                            ('part_dirty', I, [P, C.POINTER(I)]), ('part_rows', I, [P, I, I, I, I, I, B]),
+                            ('part_marks', None, [P, I, I]), ('part_dirty', I, [P, C.POINTER(I)]), ('part_rows', I, [P, I, I, I, I, I, B]),
                             ('part_flat', I, [P, I, I, I, I, I, I, B, F])]:
         f = getattr(L, name); f.restype = res; f.argtypes = args
     _lib = L
@@ -59,10 +59,10 @@ class Part:
         return 'tall' if self.height > 1.25 * side else 'wide'
 
     def view(self, az, el, w, h, ss=3):
-        o = (C.c_float * 6)()
+        o = (C.c_float * 7)()
         if self.L.part_view(self.p, az, el, w, h, ss, o):
             raise MemoryError
-        self.w, self.h, self.up, self.scale, self.detail, self.foot = int(o[0]), int(o[1]), o[2], o[3], o[4], o[5]
+        self.w, self.h, self.up, self.scale, self.detail, self.foot, self.tip = int(o[0]), int(o[1]), o[2], o[3], o[4], o[5], o[6]
         self.az, self.el = az, el
 
     def best_view(self, w, h, ss=3):
@@ -77,6 +77,7 @@ class Part:
                 best = (fill, az)
         self.view(best[1], el, w, h, ss)
 
+    def marks(self, top, foot): self.L.part_marks(self.p, top, foot)
     def paint(self, seg): return bool(self.L.part_paint(self.p, seg))
 
     def dirty(self):

@@ -75,10 +75,12 @@ class PartWorker:
         self.wake()
 
     def _marks(self, p):
-        """Where the height line stands: beside the part's right-hand corner."""
+        """Where the height line goes. Tall: from the highest corner to the bed below it, to scale.
+        Wide: beside the whole drawing, because there most of its height is depth."""
         self.x = self.box[0] + (self.box[2] - p.w) // 2 if self.shape == 'wide' else self.box[0]
         self.y = self.box[1] + (self.box[3] - p.h) // 2 if self.shape == 'wide' else self.box[1] + self.box[3] - p.h
-        self.base = round(self.y + p.foot); self.up = p.up; self.right = self.x + p.w
+        top, foot = (int(p.tip + .5), min(p.h - 1, int(p.foot + .5))) if self.shape == 'tall' else (1, p.h - 2); p.marks(top, foot)
+        self.tip, self.base, self.right = self.y + top, self.y + foot, self.x + p.w; self.up = (foot - top) / max(p.height, .01)
 
     def advance(self, pos, final=False):
         """Bring the picture up to this place in the file. Call off the main thread."""

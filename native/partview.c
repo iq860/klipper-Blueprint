@@ -23,6 +23,7 @@ typedef struct {
     int d0, d1, p0, p1;                // changed rows: this layer, previous layer
     int cur0, cur1;                    // segments shown as the current layer
     float light[2];
+    int ext[2][2];                     // guide lines of the height mark: row, first column
 } Part;
 
 static float num(const char **p) {
@@ -222,7 +223,16 @@ static void despeckle(uint8_t *e, int w, int h, int min) { // drop tiny marks fr
     free(st); free(seen);
 }
 
-// Set the camera. The picture is at most maxw x maxh; out: width height px_per_mm_up base_y top_y right_x
+// Guide lines of the height mark, at these picture rows. They start where the part ends, so they never cross it
+void part_marks(Part *p, int top, int foot) {
+    for (int k = 0; k < 2; k++) {
+        int r = k ? foot : top, last = -1;
+        for (int y = (r - 1) * p->ss; y < (r + 2) * p->ss; y++) if (y >= 0 && y < p->h) for (int x = p->w - 1; x > last; x--) if (p->ghost[(size_t)y * p->w + x]) last = x;
+        p->ext[k][0] = r; p->ext[k][1] = last < 0 ? p->ow : last / p->ss + 4;
+    }
+}
+
+// Set the camera. The picture is at most maxw x maxh; out: width height px_per_mm_up px_per_mm lines foot_y tip_y
 int part_view(Part *p, float az, float el, int maxw, int maxh, int ss, float *o) {
     float a = az * M_PI / 180, e = el * M_PI / 180, *b = p->box, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     p->ca = cosf(a); p->sa = sinf(a); p->se = sinf(e); p->ce = cosf(e); p->cx = (b[0] + b[2]) / 2; p->cy = (b[1] + b[3]) / 2;
@@ -245,9 +255,13 @@ int part_view(Part *p, float az, float el, int maxw, int maxh, int ss, float *o)
     if (edges(p, 0, p->h - 1, p->ghost)) return -1; despeckle(p->ghost, p->w, p->h, 14 * ss);
     int cnt = 0; for (size_t i = 0; i < n; i++) cnt += !!p->ghost[i];
     memset(p->id, 0, n * 4); p->done = p->layer = 0; p->d0 = 0; p->d1 = p->h - 1; p->p0 = 0; p->p1 = p->h - 1;
-    // Foot of the height line: the first layer's right-most plastic
-    float best = -1e9, foot = 0; for (int i = 0, e = part_layer_end(p, 1); i < e; i++) { float X, Y; project(p, p->s[i].x2, p->s[i].y2, 0, &X, &Y); if (X > best) { best = X; foot = Y; } }
-    if (o) { o[5] = foot / ss; o[0] = p->ow; o[1] = p->oh; o[2] = p->ce * p->S / ss; o[3] = p->S / ss; o[4] = cnt; }
+    // The height mark measures the highest point (its right-most one), from the bed right below it
+    float best = -1e9, tip = 0, foot = 0;
+    for (int i = 0; i < p->n; i++) if (p->s[i].z > b[4] - fmaxf(.3f, b[4] * .02f)) for (int k = 0; k < 2; k++) {
+        float X, Y, x = k ? p->s[i].x2 : p->s[i].x1, y = k ? p->s[i].y2 : p->s[i].y1; project(p, x, y, b[4], &X, &Y);
+        if (X > best) { best = X; tip = Y; project(p, x, y, 0, &X, &foot); }
+    }
+    if (o) { o[6] = tip / ss; o[5] = foot / ss; o[0] = p->ow; o[1] = p->oh; o[2] = p->ce * p->S / ss; o[3] = p->S / ss; o[4] = cnt; }
     return 0;
 }
 
@@ -261,7 +275,7 @@ int part_dirty(Part *p, int *o) {
 // RGB rows r0..r1. hot = show the current layer in yellow. gridx/gridy: where the
 // picture sits on the screen, so the drawing paper's grid lines up behind it.
 int part_rows(Part *p, int r0, int r1, int hot, int gridx, int gridy, uint8_t *rgb) {
-    static const float BG[3] = C(0x0B2C63), GR[3] = C(0x1A427F), SIDE[3] = C(0x123F86), TOP[3] = C(0x1A4F9E), LINE[3] = C(0xEAF3FF), HOT[3] = C(0xFFD84D), GHOST[3] = C(0x5F8FD6);
+    static const float BG[3] = C(0x0B2C63), GR[3] = C(0x1A427F), SIDE[3] = C(0x123F86), TOP[3] = C(0x1A4F9E), LINE[3] = C(0xEAF3FF), HOT[3] = C(0xFFD84D), GHOST[3] = C(0x5F8FD6), MARK[3] = C(0x9CC2F7);
     int ss = p->ss, w = p->w, a = r0 * ss - 2, b = (r1 + 1) * ss + 1; if (a < 0) a = 0; if (b >= p->h) b = p->h - 1;
     if (edges(p, a, b, p->edge)) return -1;
     int c0 = p->layer ? p->lay[p->layer - 1] : 0;
@@ -278,6 +292,7 @@ int part_rows(Part *p, int r0, int r1, int hot, int gridx, int gridy, uint8_t *r
             } else if (e) memcpy(c, LINE, 12); else if (gh) memcpy(c, GHOST, 12);
             for (int q = 0; q < 3; q++) acc[q] += c[q];
         }
+        if (hot) for (int k = 0; k < 2; k++) if (oy == p->ext[k][0] && ox >= p->ext[k][1]) for (int q = 0; q < 3; q++) acc[q] = MARK[q] * ss * ss;
         uint8_t *o = rgb + ((size_t)(oy - r0) * p->ow + ox) * 3; for (int q = 0; q < 3; q++) { float v = acc[q] / (ss * ss); o[q] = v > 255 ? 255 : v; }
     }
     return 0;

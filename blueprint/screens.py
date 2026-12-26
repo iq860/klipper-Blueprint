@@ -198,9 +198,9 @@ class Print(Screen):
         elif w.shape == 'flat':
             p.head('Layer %d of %d' % (w.layer, w.layers)); p.picture(w.x, w.y, w.pic); p.dimh(18, 254, 272); s = '%.1f mm' % (w.part.x1 - w.part.x0); p.fill(96, 262, 80, 20, NAVY); p.text(96, 264, s, 1, LINE, align='center', w=80); p.text(12, 296, 'This layer, %d%% drawn' % round(w.frac * 100), 2, LINE)
         else:
-            top, now = round(w.base - w.height * w.up), round(w.base - w.z * w.up)
+            top, now = w.tip, min(w.base, round(w.base - w.z * w.up))
             if w.shape == 'tall':
-                p.line([(163, top), (262, top)], LINE); p.line([(163, w.base), (262, w.base)], LINE); p.dimv(256, top, w.base)
+                p.line([(w.right, top), (262, top)], LINE); p.line([(w.right, w.base), (262, w.base)], LINE); p.dimv(256, top, w.base)
                 if m == 'paused': p.text(164, 176, 'Paused', 4, YELLOW, align='right', w=84); p.text(164, 208, '%.1f mm' % w.z, 1, WHITE, align='right', w=84); art.hot(p, 208, 130, YELLOW, 1.2, 2)
                 else:
                     ty = min(max(now + 4, top + 34), w.base - 58); p.text(168, top + 12, '%.1f' % w.height, 1, LINE, align='right', w=82); p.line([(163, now), (196, now)], YELLOW)
@@ -209,9 +209,11 @@ class Print(Screen):
                 p.picture(w.x, w.y, w.pic)
             else:
                 p.picture(w.x, w.y, w.pic)
-                if w.base - top > 24 and top >= 14: p.line([(244, top), (264, top)], LINE); p.line([(244, w.base), (264, w.base)], LINE); p.dimv(260, top, w.base)
-                if w.base - now > 20: p.dimv(250, now, w.base, YELLOW)
-                p.text(12, 8, 'Paused' if m == 'paused' else '%.1f mm tall' % w.height, 3 if m == 'paused' else 1, YELLOW if m == 'paused' else LINE); p.text(12, 262, '%.1f mm' % w.z, 3, YELLOW); p.text(12, 292, 'Layer %d of %d' % (w.layer, w.layers), 2)
+                x = min(260, w.right + 20); p.line([(w.right, top), (x + 4, top)], LINE); p.line([(w.right, w.base), (x + 4, w.base)], LINE); p.dimv(x, top, w.base); p.text(x - 108, top - 19, '%.1f mm tall' % w.height, 1, LINE, align='right', w=112)
+                if w.base - now > 20: p.dimv(x - 10, now, w.base, YELLOW)
+                elif now < w.base - 1: p.line([(x - 10, now), (x - 10, w.base)], YELLOW); p.line([(x - 14, now), (x - 6, now)], YELLOW)
+                if m == 'paused': p.text(12, 6, 'Paused', 3, YELLOW)
+                p.text(12, 262, '%.1f mm' % w.z, 3, YELLOW); p.text(12, 292, 'Layer %d of %d' % (w.layer, w.layers), 2)
         if m == 'paused':
             job_cells(p, P, WHITE, ('Paused for', hm(time.time() - self.paused_at))); p.acts([('r', 'Resume', lambda: a.job('resume', 'Resuming')), ('f', 'Filament', lambda: a.go(Filament(a))), ('c', 'Cancel', self.cancel)])
         else:
