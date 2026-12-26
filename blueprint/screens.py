@@ -607,20 +607,25 @@ class About(Screen):
     def avatar(self):
         from PIL import Image
         im = Image.open(os.path.join(ASSETS, 'iq860.png')).convert('RGB'); return im
-    def qr(self):
-        from PIL import Image
-        m = open(os.path.join(ASSETS, 'qr.txt')).read().split(); n = len(m); im = Image.new('RGB', (n + 8, n + 8), '#EAF3FF')
-        for y, r in enumerate(m):
-            for x, v in enumerate(r):
-                if v == '1': im.putpixel((x + 4, y + 4), (0x0B, 0x2C, 0x63))
-        return im.resize(((n + 8) * 3, (n + 8) * 3), 0)
+    def qr(self, p, x, y, k=3):
+        """Plain boxes, not a picture: sharper, and the screen's JPEG decoder spoils a corner of it."""
+        m = [[v == '1' for v in r] for r in open(os.path.join(ASSETS, 'qr.txt')).read().split()]; n = len(m); w = (n + 8) * k; out = d.rect(WHITE, x, y, x + w - 1, y + w - 1)
+        for r in range(n):
+            for c in range(n):
+                if not m[r][c]: continue
+                e = c; b = r
+                while e + 1 < n and m[r][e + 1]: e += 1
+                while b + 1 < n and all(m[b + 1][c:e + 1]): b += 1
+                for q in range(r, b + 1): m[q][c:e + 1] = [False] * (e + 1 - c)
+                out += d.rect(NAVY, x + (c + 4) * k, y + (r + 4) * k, x + (e + 5) * k - 1, y + (b + 5) * k - 1)
+        p.add((x, y, x + w - 1, y + w - 1), out, True)
     def draw(self, p):
         a = self.a; p.fill(12, 14, 90, 90, NAVY, WHITE, 2)
         p.text(114, 14, 'Blueprint', 4); p.text(114, 46, 'for Klipper', 1, LINE); p.text(114, 66, 'Version ' + VERSION, 1, LINE); p.text(114, 88, 'Developed by', 1, LINE); p.text(214, 86, 'iQ860', 2, YELLOW); p.line([(12, 118), (260, 118)], LINE)
         p.para(12, 128, 'Your own screen, on its own cable, for Klipper.', 2, WHITE)
-        n = 35 * 3; p.text(130, 186, 'Scan me', 3, WHITE); p.para(130, 216, 'Guide, updates and source code', 1, LINE, 134); p.text(12, 304, 'github.com/iq860/', 1, LINE); p.text(12, 322, 'klipper-blueprint', 1, LINE)
+        p.text(130, 186, 'Scan me', 3, WHITE); p.para(130, 216, 'Guide, updates and source code', 1, LINE, 134); p.text(12, 304, 'github.com/iq860/', 1, LINE); p.text(12, 322, 'klipper-blueprint', 1, LINE)
         u = a.update_text(); p.fill(0, 346, 272, 90, NAVY, LINE); p.text(12, 354, u[0], 2, YELLOW if a.update_ready() else WHITE); p.para(12, 380, u[1], 1, LINE)
-        p.picture(15, 17, self.pic('me', self.avatar)); p.picture(12, 184, self.pic('qr', self.qr))
+        p.picture(15, 17, self.pic('me', self.avatar)); self.qr(p, 12, 184)
         p.acts(([('u', 'Update', self.update)] if a.update_ready() else [('c', 'Check', lambda: a.spawn(a.look_for_update(True)))]) + [('b', 'Back', self.back)])
         p.start = 'u' if a.update_ready() else 'b'
     def update(self):
