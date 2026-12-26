@@ -1,4 +1,12 @@
 # Changelog
+## 0.9.3 (26 December 2026)
+- Works with printers set up differently: height maps of any size, round beds, three to eight screws, no probe, no bed heater, no macros.
+- Temperature and filament limits come from your own printer.cfg.
+- A long idle timeout from a start macro is no longer taken for filament drying.
+- System > Setup, and `python3 -m blueprint --check`, list what's on and what to add for the rest.
+- Printers without a probe can set the nozzle height with paper.
+- The installer accepts other folders for Klipper and its data.
+
 ## 0.9.2 (26 December 2026)
 - About: the QR code is drawn with plain boxes. The real screen spoiled a small corner of the picture version, so some phones may not have scanned it.
 

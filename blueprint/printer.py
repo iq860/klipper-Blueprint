@@ -190,12 +190,46 @@ class Printer:
     def setting(self, sec, key, default=None): return self.cfg.get(sec, {}).get(key, default)
     def macros(self):
         hide = set(self.conf['macros_hide'].split()); return [k.split(' ', 1)[1] for k in self.cfg if k.startswith('gcode_macro ') and not k.split(' ', 1)[1].startswith('_') and k.split(' ', 1)[1].lower() not in hide]
-    def has_macro(self, n): return ('gcode_macro ' + n).lower() in {k.lower() for k in self.cfg}
+    def has_macro(self, n, *params):
+        """Is there a macro of this name that takes these parameters? Others may use the same name for something else."""
+        m = next((v for k, v in self.cfg.items() if k.lower() == ('gcode_macro ' + n).lower()), None)
+        return m is not None and all('params.' + x.lower() in (m.get('gcode') or '').lower() for x in params)
+    @property
+    def can_dry(self): return self.has_macro('DRY_FILAMENT', 'TEMP', 'HOURS') and self.has_macro('STOP_DRYING')
+
+    # ---- limits, from this printer's own configuration ----
+    def top_temp(self, h):
+        """The highest temperature to offer: a little under the point where Klipper shuts down."""
+        return int(min((self.setting(h, 'max_temp') or (250 if h == 'extruder' else 105)) - 5, 300 if h == 'extruder' else 120))
+    @property
+    def low_melt(self): return max(self.setting('extruder', 'min_extrude_temp', 170) + 15, 150)
+    @property
+    def longest_push(self): return int(max(5, min(100, self.setting('extruder', 'max_extrude_only_distance', 50))))
+    def on_bed(self, x, y, box):
+        """A place on the bed, inside this box on the screen (x0, y0, x1, y1)."""
+        hi, lo = self.g('toolhead', 'axis_maximum', [235, 235]), self.g('toolhead', 'axis_minimum', [0, 0]); z = [v if v < -20 else 0 for v in lo[:2]]; f = lambda v, i: max(0, min(1, (v - z[i]) / max(1, hi[i] - z[i])))   # a little below 0 is only the endstop
+        return box[0] + f(x, 0) * (box[2] - box[0]), box[3] - f(y, 1) * (box[3] - box[1])
+
+    def setup(self, versions=None):
+        """What this printer can do with the screen: (name, state, what to add). State: ok, needed or optional."""
+        c = self.cfg; o = []; add = lambda n, ok, state, how: o.append((n, 'ok' if ok else state, how))
+        add('Print from the screen', 'virtual_sdcard' in c, 'needed', 'Add [virtual_sdcard] to printer.cfg. Including mainsail.cfg or fluidd.cfg does it for you.')
+        add('Pause and cancel', 'pause_resume' in c, 'needed', 'Add [pause_resume] to printer.cfg. Including mainsail.cfg or fluidd.cfg does it for you.')
+        add('Heated bed', 'heater_bed' in c, 'optional', 'There is no [heater_bed], so bed temperatures are left out.')
+        add('Probe', self.has_probe, 'optional', 'No [bltouch] or [probe] found. The nozzle height can still be set with paper, using the Z endstop.')
+        add('Height map', 'bed_mesh' in c and self.has_probe, 'optional', 'Needs a probe and a [bed_mesh] section in printer.cfg. Any number of points works.' if 'bed_mesh' not in c else 'You have [bed_mesh], but it needs a probe.')
+        add('Screw check', 'screws_tilt_adjust' in c and self.has_probe, 'optional', 'Needs a probe and [screws_tilt_adjust] with the place of each bed screw.')
+        add('Live retraction', 'firmware_retraction' in c, 'optional', 'Add [firmware_retraction] to change retraction while printing.')
+        add('Purge line', self.has_macro('PURGE_LINE', 'TEMP'), 'optional', 'Include blueprint-macros.cfg, or make a PURGE_LINE macro that takes TEMP.')
+        add('Filament drying', self.can_dry, 'optional', 'Include blueprint-macros.cfg, or make DRY_FILAMENT (TEMP, HOURS) and STOP_DRYING.')
+        if versions is not None: add('Updates', bool(versions), 'optional', 'Run install.sh again, or add [update_manager blueprint] to moonraker.conf.')
+        return o
 
     def drying(self):
         """DRY_FILAMENT stretches the idle timeout to its own length; that is how we see it from anywhere."""
         base = self.setting('idle_timeout', 'timeout', 600); now = self.g('idle_timeout', 'idle_timeout', base); t = self.bed[1]
-        if self.link != 'ready' or self.active or now <= base + 60 or not 30 <= t <= 80: self.dry = None; return None
+        # Many start macros stretch the timeout too, so without that macro it never means drying
+        if self.link != 'ready' or not self.can_dry or self.active or now <= base + 60 or not 30 <= t <= 80: self.dry = None; return None
         total = now - 600
         if not self.dry or self.dry['total'] != total: self.dry = {'total': total, 'start': time.time(), 'temp': t}
         self.dry['temp'] = t; return self.dry

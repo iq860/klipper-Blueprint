@@ -95,7 +95,7 @@ class Menu(Screen):
         spots = {'Print': (137, 174, 20, 164), 'Filament': (81, 29, 40, 29), 'Preheat': (144, 155, 250, 155), 'Move': (206, 128, 250, 104), 'Level': (94, 198, 20, 204), 'System': (214, 218, 250, 206)}
         art.printer(p, art_sel == 'Filament'); names = list(spots)
         for i, n in enumerate(names): x, y, X, Y = spots[n]; p.line([(x, y), (X, Y)], YELLOW if n == art_sel else LINE); p.balloon(X, Y, i + 1, n == art_sel)
-        sub = {'Print': '%d files' % f if P.files is not None else '', 'Filament': 'Drying, ' + hm(dry['start'] + dry['total'] - time.time()) if dry else 'Load, dry', 'Preheat': '%d° / %d°' % (round(P.nozzle[0]), round(P.bed[0])), 'Move': 'X Y Z, home', 'Level': 'Screws, map', 'System': 'Power was low' if a.low_power() else 'Pi, restart'}
+        sub = {'Print': '%d files' % f if P.files is not None else '', 'Filament': 'Drying, ' + hm(dry['start'] + dry['total'] - time.time()) if dry else 'Load, dry' if P.can_dry else 'Load, unload', 'Preheat': '%d° / %d°' % (round(P.nozzle[0]), round(P.bed[0])) if 'heater_bed' in P.cfg else '%d°' % round(P.nozzle[0]), 'Move': 'X Y Z, home', 'Level': ', '.join((['screws'] if corner(P) and P.has_probe else []) + (['map'] if 'bed_mesh' in P.cfg and P.has_probe else []) or ['nozzle height']).capitalize(), 'System': 'See Setup' if any(s == 'needed' for _, s, _ in P.setup()) else 'Power was low' if a.low_power() else 'Pi, restart'}
         go = {'Print': Files, 'Filament': Filament, 'Preheat': Preheat, 'Move': Move, 'Level': LevelMenu, 'System': System}
         p.rows([(n, '%d %s' % (i + 1, n), sub[n], lambda c=go[n]: a.go(c(a))) for i, n in enumerate(names)], 246, 39)
     def back(self): self.a.sleep()
@@ -255,16 +255,19 @@ class Tune(Screen):
     def __init__(self, a): super().__init__(a); self.start = self.snap()
     def snap(self): P = self.P; return {'speed': P.g('gcode_move', 'speed_factor', 1) * 100, 'flow': P.g('gcode_move', 'extrude_factor', 1) * 100, 'fan': P.g('fan', 'speed') * 100, 'nozzle': P.nozzle[1], 'bed': P.bed[1]}
     SPEC = {'speed': ('Speed', '%', 50, 150, 1, 'M220 S%d'), 'flow': ('Flow', '%', 80, 120, 1, 'M221 S%d'), 'fan': ('Fan', '%', 0, 100, 5, 'M106 S%d'), 'nozzle': ('Nozzle', '°', 150, 245, 1, 'SET_HEATER_TEMPERATURE HEATER=extruder TARGET=%d'), 'bed': ('Bed', '°', 0, 100, 1, 'SET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=%d')}
+    def spec(self, k):
+        n, u, lo, hi, st, g = self.SPEC[k]; return n, u, lo, self.P.top_temp('extruder' if k == 'nozzle' else 'heater_bed') if k in ('nozzle', 'bed') else hi, st, g
+    def has(self): return [k for k in self.SPEC if not (k == 'bed' and 'heater_bed' not in self.P.cfg or k == 'fan' and 'fan' not in self.P.cfg)]
     def edit(self, k):
-        n, u, lo, hi, st, g = self.SPEC[k]; return Edit(lambda: self.snap()[k], lambda v: self.a.tune(k, g % (round(v * 2.55) if k == 'fan' else round(v))), st, lo, hi, live=True)
+        n, u, lo, hi, st, g = self.spec(k); return Edit(lambda: self.snap()[k], lambda v: self.a.tune(k, g % (round(v * 2.55) if k == 'fan' else round(v))), st, lo, hi, live=True)
     def draw(self, p):
         v = dict(self.snap()); v.update({k: x for k, x in self.a.pending.items() if k in v}); k = p.sel if p.sel in self.SPEC else self.old.get('k', 'speed'); self.old['k'] = k
         if self.editing and p.sel == k: v[k] = self.a.value
-        n, u, lo, hi, _, _ = self.SPEC[k]; p.text(14, 12, n + ', while printing' if self.P.active else n, 2, LINE); p.big(8, 40, '%d' % round(v[k]), u); p.ruler(174, lo, hi, self.start[k], v[k]); dl = round(v[k] - self.start[k])
+        n, u, lo, hi, _, _ = self.spec(k); p.text(14, 12, n + ', while printing' if self.P.active else n, 2, LINE); p.big(8, 40, '%d' % round(v[k]), u); p.ruler(174, lo, hi, self.start[k], v[k]); dl = round(v[k] - self.start[k])
         p.text(8, 192, lo, 1, LINE); p.text(204, 192, hi, 1, LINE, align='right', w=60)
         if dl: p.text(94, 192, '%+d' % dl, 1, YELLOW, align='center', w=84)
         z = self.P.g('gcode_move', 'homing_origin', [0, 0, 0, 0])[2]
-        p.rows([(q, self.SPEC[q][0], '%d%s' % (round(v[q]), self.SPEC[q][1]), self.edit(q)) for q in self.SPEC] + [('z', 'Z nudge', '%.2f mm' % z, lambda: self.a.go(Nudge(self.a)))], 218, 36, vfont=2)
+        p.rows([(q, self.SPEC[q][0], '%d%s' % (round(v[q]), self.SPEC[q][1]), self.edit(q)) for q in self.has()] + [('z', 'Z nudge', '%.2f mm' % z, lambda: self.a.go(Nudge(self.a)))], 218, 36, vfont=2)
         if self.editing: p.fill(0, 436, 272, 44, NAVY); p.text(12, 448, 'Turn, then press to keep', 2, LINE)
         else: p.acts([('k', 'Keep', self.back), ('u', 'Undo', self.undo), ('m', 'More', lambda: self.a.go(Advanced(self.a)))])
     def undo(self):
@@ -305,7 +308,7 @@ class Filament(Screen):
     def draw(self, p):
         a, P = self.a, self.P; dry = P.drying(); art.path(p, 1); p.text(12, 104, 'Spool', 1, LINE); p.text(96, 82, 'Extruder', 1, LINE); p.text(118, 176, 'Nozzle', 1, LINE); p.text(12, 208, 'Nozzle %d°' % round(P.nozzle[0]), 2)
         L = a.conf['load_mm']; r = [('l', 'Load', 'To nozzle', lambda: a.go(Insert(a))), ('u', 'Unload', '%d mm' % L, lambda: a.go(Feed(a, 'unload'))), ('p', 'Push or pull', 'By hand', lambda: a.go(Push(a)))]
-        if not P.active: r += ([('g', 'Purge line', 'On the bed', self.purge)] if P.has_macro('PURGE_LINE') else []) + ([('d', 'Dry', hm(dry['start'] + dry['total'] - time.time()) if dry else 'On the bed', lambda: a.go(Drying(a) if dry else Dry(a)))] if P.has_macro('DRY_FILAMENT') else [])
+        if not P.active: r += ([('g', 'Purge line', 'On the bed', self.purge)] if P.has_macro('PURGE_LINE', 'TEMP') else []) + ([('d', 'Dry', hm(dry['start'] + dry['total'] - time.time()) if dry else 'On the bed', lambda: a.go(Drying(a) if dry else Dry(a)))] if P.can_dry else [])
         p.rows(r, 246, 38); p.acts([('b', 'Back', self.back)])
     def purge(self):
         t = self.a.conf['load_temp']; self.a.go(Confirm(self.a, 'Bed clear?', 'Draws one thick line across the middle. Peel off the last one first.', 'Yes, draw', lambda: self.a.run('PURGE_LINE TEMP=%d' % t, 'Purge line', 'Heating, then one slow line'), icon='bed'))
@@ -354,19 +357,19 @@ class Feed(Screen):
 class Push(Screen):
     mm, speed = 10, 5
     def draw(self, p):
-        a = self.a; n, nt = self.P.nozzle; t = max(nt, 0); ok = self.P.g('extruder', 'can_extrude', False) and n > 185; art.hot(p, 76, 150, WHITE, 2, 2); p.line([(76, 10), (76, 54)], YELLOW, 3); p.line([(66, 44), (76, 54), (86, 44)], YELLOW, 3); p.line([(76, 152), (76, 210)], YELLOW, 3); p.line([(96, 152), (150, 152)], LINE); p.line([(96, 210), (150, 210)], LINE); p.dimv(140, 152, 210, YELLOW); mm = a.value if self.editing and p.sel == 'l' else self.mm; p.num(156, 66, '%d' % mm); p.text(156, 132, 'mm', 2, LINE)
+        a = self.a; n, nt = self.P.nozzle; t = max(nt, 0); ok = self.P.g('extruder', 'can_extrude', False) and n > self.P.low_melt; art.hot(p, 76, 150, WHITE, 2, 2); p.line([(76, 10), (76, 54)], YELLOW, 3); p.line([(66, 44), (76, 54), (86, 44)], YELLOW, 3); p.line([(76, 152), (76, 210)], YELLOW, 3); p.line([(96, 152), (150, 152)], LINE); p.line([(96, 210), (150, 210)], LINE); p.dimv(140, 152, 210, YELLOW); mm = a.value if self.editing and p.sel == 'l' else self.mm; p.num(156, 66, '%d' % mm); p.text(156, 132, 'mm', 2, LINE)
         S = type(self); V = lambda k, v: a.value if self.editing and p.sel == k else v
-        p.rows([('p', 'Push', 'Into nozzle', lambda: self.feed(1)), ('u', 'Pull', 'Out', lambda: self.feed(-1)), ('l', 'Length', '%d mm' % V('l', self.mm), Edit(lambda: self.mm, lambda v: setattr(S, 'mm', int(v)), 5, 5, 100)), ('s', 'Speed', '%d mm/s' % V('s', self.speed), Edit(lambda: self.speed, lambda v: setattr(S, 'speed', int(v)), 1, 1, 25)), ('t', 'Nozzle', '%d°, %s' % (round(n), 'ready' if ok else 'heating' if nt else 'cold'), lambda: a.go(SetTemp(a, 'extruder')))], 246, 38); p.acts([('b', 'Back', self.back)])
+        p.rows([('p', 'Push', 'Into nozzle', lambda: self.feed(1)), ('u', 'Pull', 'Out', lambda: self.feed(-1)), ('l', 'Length', '%d mm' % V('l', self.mm), Edit(lambda: self.mm, lambda v: setattr(S, 'mm', int(v)), 5, 5, self.P.longest_push)), ('s', 'Speed', '%d mm/s' % V('s', self.speed), Edit(lambda: self.speed, lambda v: setattr(S, 'speed', int(v)), 1, 1, 25)), ('t', 'Nozzle', '%d°, %s' % (round(n), 'ready' if ok else 'heating' if nt else 'cold'), lambda: a.go(SetTemp(a, 'extruder')))], 246, 38); p.acts([('b', 'Back', self.back)])
     def feed(self, s):
-        if self.P.nozzle[0] < 185: self.a.go(Confirm(self.a, 'Too cold', 'Plastic moves only when the nozzle is hot. Heat it to %d°?' % self.a.conf['load_temp'], 'Heat', lambda: self.a.warm(self.a.conf['load_temp']), safe=False)); return
-        self.a.run('SAVE_GCODE_STATE NAME=bp_push\nM83\nG1 E%d F%d\nRESTORE_GCODE_STATE NAME=bp_push' % (s * self.mm, self.speed * 60))
+        if self.P.nozzle[0] < self.P.low_melt: self.a.go(Confirm(self.a, 'Too cold', 'Plastic moves only when the nozzle is hot. Heat it to %d°?' % self.a.conf['load_temp'], 'Heat', lambda: self.a.warm(self.a.conf['load_temp']), safe=False)); return
+        self.a.run('SAVE_GCODE_STATE NAME=bp_push\nM83\nG1 E%d F%d\nRESTORE_GCODE_STATE NAME=bp_push' % (s * min(self.mm, self.P.longest_push), self.speed * 60))
 
 
 class Dry(Screen):
     temp, hours = 55, 6
     def draw(self, p):
         a, S = self.a, type(self); V = lambda k, v: a.value if self.editing and p.sel == k else v; t, h = V('t', self.temp), V('h', self.hours); p.head('Dry filament'); art.spool(p, 136, 104, 60); art.bed(p, 30, 168, 213); art.warmth(p, 208)
-        p.rows([('t', 'Bed', '%d°' % t, Edit(lambda: self.temp, lambda v: setattr(S, 'temp', int(v)), 1, 35, 75)), ('h', 'Time', '%d hours' % h if h != 1 else '1 hour', Edit(lambda: self.hours, lambda v: setattr(S, 'hours', int(v)), 1, 1, 12)), ('s', 'Start', 'ends %s' % clock(time.time() + h * 3600), self.start)], 246, 46, 3, 2); p.para(12, 392, 'Lay the spool flat on the bed. It switches off by itself.', 1); p.acts([('b', 'Back', self.back)])
+        p.rows([('t', 'Bed', '%d°' % t, Edit(lambda: self.temp, lambda v: setattr(S, 'temp', int(v)), 1, 35, min(75, self.P.top_temp('heater_bed')))), ('h', 'Time', '%d hours' % h if h != 1 else '1 hour', Edit(lambda: self.hours, lambda v: setattr(S, 'hours', int(v)), 1, 1, 12)), ('s', 'Start', 'ends %s' % clock(time.time() + h * 3600), self.start)], 246, 46, 3, 2); p.para(12, 392, 'Lay the spool flat on the bed. It switches off by itself.', 1); p.acts([('b', 'Back', self.back)])
     def start(self): a = self.a; a.run('DRY_FILAMENT TEMP=%d HOURS=%d' % (self.temp, self.hours), then=lambda: (a.back(), a.go(Drying(a))))
 
 
@@ -385,16 +388,16 @@ class Preheat(Screen):
         a, P = self.a, self.P; (n, nt), (b, bt) = P.nozzle, P.bed; art.hot(p, 136, 140, YELLOW if nt else WHITE, 1.9, 2); art.bed(p, 36, 168, 201); bt and art.warmth(p, 208)
         p.text(180, 58, '%d°' % round(n), 5); p.text(180, 92, 'to %d°' % nt if nt else 'Nozzle', 1, LINE); p.text(8, 118, '%d°' % round(b), 5); p.text(12, 150, 'to %d°' % bt if bt else 'Bed', 1, LINE)
         r = [(nm, nm, '%d° / %d°' % (x, y), lambda x=x, y=y: self.set(x, y)) for nm, x, y in a.conf['presets']][:3]
-        p.rows(r + [('n', 'Nozzle', '%d°' % nt if nt else 'off', lambda: a.go(SetTemp(a, 'extruder'))), ('b', 'Bed', '%d°' % bt if bt else 'off', lambda: a.go(SetTemp(a, 'heater_bed')))][:5 - len(r) + 1] + [('o', 'Cool down', 'Off', lambda: self.set(0, 0))], 246, 32 if len(r) > 2 else 38); p.acts([('k', 'Back', self.back)])
+        p.rows(r + [('n', 'Nozzle', '%d°' % nt if nt else 'off', lambda: a.go(SetTemp(a, 'extruder')))] + ([('b', 'Bed', '%d°' % bt if bt else 'off', lambda: a.go(SetTemp(a, 'heater_bed')))] if 'heater_bed' in P.cfg else []) + [('o', 'Cool down', 'Off', lambda: self.set(0, 0))], 246, 32 if len(r) > 2 else 38); p.acts([('k', 'Back', self.back)])
     def set(self, n, b):
         if self.P.active and not n: return self.a.notice('Print is running', 'Cooling down now would ruin it. Pause or cancel first.')
-        self.a.run('SET_HEATER_TEMPERATURE HEATER=extruder TARGET=%d\nSET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=%d' % (n, b))
+        self.a.run('SET_HEATER_TEMPERATURE HEATER=extruder TARGET=%d' % min(n, self.P.top_temp('extruder')) + ('\nSET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=%d' % min(b, self.P.top_temp('heater_bed')) if 'heater_bed' in self.P.cfg else ''))
 
 
 class SetTemp(Screen):
-    def __init__(self, a, h): super().__init__(a); self.h = h; self.hi = 245 if h == 'extruder' else 100; self.t = self.P.g(h, 'target') or (a.conf['load_temp'] if h == 'extruder' else 60); self.was = self.P.g(h, 'target'); self.st = 5
+    def __init__(self, a, h): super().__init__(a); self.h = h; self.hi = self.P.top_temp(h); self.end = -(-self.hi // 10) * 10; self.t = self.P.g(h, 'target') or (a.conf['load_temp'] if h == 'extruder' else 60); self.was = self.P.g(h, 'target'); self.st = 5
     def draw(self, p):
-        a = self.a; now = self.P.g(self.h, 'temperature'); t = a.value if self.editing else self.t; noz = self.h == 'extruder'; p.text(14, 12, 'Nozzle target' if noz else 'Bed target', 2, LINE); p.big(8, 46, '%d' % t, '°'); p.ruler(206, 0, 250 if noz else 120, self.was, t); p.text(8, 226, 0, 1, LINE); p.text(204, 226, 250 if noz else 120, 1, LINE, align='right', w=60); tg = self.P.g(self.h, 'target')
+        a = self.a; now = self.P.g(self.h, 'temperature'); t = a.value if self.editing else self.t; noz = self.h == 'extruder'; p.text(14, 12, 'Nozzle target' if noz else 'Bed target', 2, LINE); p.big(8, 46, '%d' % t, '°'); p.ruler(206, 0, self.end, self.was, t); p.text(8, 226, 0, 1, LINE); p.text(204, 226, self.end, 1, LINE, align='right', w=60); tg = self.P.g(self.h, 'target')
         p.text(12, 262, 'Now %d°, %s' % (round(now), 'off' if not tg else 'heating' if now < tg - 2 else 'cooling' if now > tg + 3 else 'steady'), 2)
         p.rows([('t', 'Target', '%d°' % t, Edit(lambda: self.t, self.keep, self.st, 0, self.hi)), ('s', 'Change by', '%d°' % self.st, self.cyc), ('o', 'Turn off', '', lambda: self.send(0))], 318, 39, vfont=2); p.acts([('y', 'Set', lambda: self.send(self.t)), ('b', 'Back', self.back)])
     def keep(self, v): self.t = int(v)
@@ -443,35 +446,37 @@ class LevelMenu(Screen):
         p.fill(46, 60, 181, 131, BLUE, WHITE)
         for x, y in ((46, 60), (226, 60), (46, 190), (226, 190)): art.knob(p, x, y, 17)
         if zs: p.text(66, 88, 'Last check', 2, align='center', w=140); p.text(66, 110, '%.3f' % (max(zs) - min(zs)), 5, YELLOW, align='center', w=140); p.text(66, 146, 'mm apart at most', 1, LINE, align='center', w=140)
-        else: p.para(80, 104, 'Not checked since the restart', 1, LINE, 120)
+        else: p.para(80, 104, 'Not checked since the restart' if corner(P) and P.has_probe else 'Set the nozzle height with paper' if not P.has_probe else 'Bed and nozzle height', 1, LINE, 120)
         _, m, live = P.mesh(); pts = sum(len(r) for r in m); o = P.probe('z_offset'); r = []
-        if corner(P): r.append(('s', 'Screw check', '%d corners' % len(corner(P)), lambda: a.go(Level(a)) if zs else self.check()))
+        if corner(P) and P.has_probe: r.append(('s', 'Screw check', '%d screws' % len(corner(P)), lambda: a.go(Level(a)) if zs else self.check()))
         if 'bed_mesh' in P.cfg and P.has_probe: r += [('m', 'Height map', ('In use' if live else 'Saved') if pts else 'none', lambda: a.go(Map(a)))]
         if o is not None: r += [('z', 'Nozzle height', '%.3f' % o, self.paper), ('p', 'Probe test', '10 taps', self.probe)]
+        elif not P.has_probe and P.setting('stepper_z', 'position_endstop') is not None: r.append(('z', 'Nozzle height', '%.3f' % P.setting('stepper_z', 'position_endstop'), self.endstop))
         if r: p.rows(r, 246, 47)
-        else: p.para(12, 262, 'This printer has no probe, so there is nothing to measure here.')
+        else: p.para(12, 262, 'Nothing to measure with yet. System, then Setup, shows what to add.')
         p.acts([('b', 'Back', self.back)])
     def check(self): screw_check(self.a)
     def paper(self): self.a.ready_bed('Paper test', 'Homes, then lowers the nozzle in the middle. Have a sheet of paper ready.', lambda: self.a.run('G28\nPROBE_CALIBRATE', 'Homing', 'Then the probe taps once'))
+    def endstop(self): self.a.ready_bed('Paper test', 'Homes first. Have a sheet of paper ready.', lambda: self.a.run('G28\nG90\nG1 Z10 F600\nG1 X%.1f Y%.1f F3000\nZ_ENDSTOP_CALIBRATE' % self.P.middle, 'Homing', 'Then the nozzle goes to the middle'))
     def probe(self): self.a.ready_bed('Probe test', 'Homes, then taps ten times on the same spot.', lambda: self.a.go(Probe(self.a)))
 
 
 def screw_check(a):
     g = 'SCREW_TILT' if a.P.has_macro('SCREW_TILT') else 'G28\nSCREWS_TILT_CALCULATE'
-    a.ready_bed('Screw check', 'Warms the bed, homes and taps each corner. Takes about 5 minutes.', lambda: (a.go(Probing(a)), a.run(g, then=lambda: a.swap(Level(a)))))
+    a.ready_bed('Screw check', 'Homes, then taps next to each screw. Takes about 5 minutes.', lambda: (a.go(Probing(a)), a.run(g, then=lambda: a.swap(Level(a)))))
 
 
 class Probing(Screen):
     """Follows the probe from corner to corner."""
     def __init__(self, a): super().__init__(a); self.seen = []
     def draw(self, p):
-        P = self.P; sc = corner(P); X = lambda x: 28 + x / 237 * 216; Y = lambda y: 258 - y / 237 * 192; p.head('Screw check', 'Touching each corner'); p.fill(24, 62, 225, 201, NAVY, WHITE); pos = P.g('motion_report', 'live_position', [0, 0, 0, 0]); b, bt = P.bed; heat = b < bt - 1.5; near = None
+        P = self.P; sc = corner(P); at = lambda s: P.on_bed(s['x'], s['y'], (34, 74, 240, 252)); p.head('Screw check', 'Touching each screw'); p.fill(24, 62, 225, 201, NAVY, WHITE); pos = P.g('motion_report', 'live_position', [0, 0, 0, 0]); b, bt = P.bed; heat = b < bt - 1.5; near = None
         if not heat and P.homed() and sc: near = min(sc, key=lambda s: math.hypot(s['x'] - pos[0], s['y'] - pos[1])); near = near if math.hypot(near['x'] - pos[0], near['y'] - pos[1]) < 6 else None
         if near and near['n'] not in self.seen and (near['n'] == len(self.seen) + 1): self.seen.append(near['n'])
-        q = [(X(s['x']), Y(s['y'])) for s in sc]
+        q = [at(s) for s in sc]
         for i in range(len(q) - 1): (p.line([q[i], q[i + 1]], YELLOW, 2) if sc[i + 1]['n'] in self.seen else p.dash(q[i], q[i + 1]))
         for s, (x, y) in zip(sc, q): p.balloon(x, y, s['n'], s['n'] in self.seen)
-        cur = sc[len(self.seen) - 1] if self.seen else None; t = 'Warming the bed' if heat else '%d %s' % (cur['n'], cur['name']) if cur else 'Homing'; p.text(12, 280, t, 3); p.text(12, 310, 'Bed %d° of %d°' % (round(b), bt) if heat else 'Corner %d of %d' % (len(self.seen), len(sc)) if cur else 'Finding the bed', 1, LINE); p.bar(16, 346, 240, b / max(1, bt) * .3 if heat else .3 + .7 * len(self.seen) / max(1, len(sc))); p.grid2([('Bed', '%d°' % round(b), 0), ('Taps each', '%d' % (P.probe('samples', 1) or 1), 0)], 374, 58); p.acts([('s', 'Stop', self.a.ask_stop)])
+        cur = sc[len(self.seen) - 1] if self.seen else None; t = 'Warming the bed' if heat else '%d %s' % (cur['n'], cur['name']) if cur else 'Homing'; p.text(12, 280, t, 3); p.text(12, 310, 'Bed %d° of %d°' % (round(b), bt) if heat else 'Screw %d of %d' % (len(self.seen), len(sc)) if cur else 'Finding the bed', 1, LINE); p.bar(16, 346, 240, b / max(1, bt) * .3 if heat else .3 + .7 * len(self.seen) / max(1, len(sc))); p.grid2([('Bed', '%d°' % round(b), 0), ('Taps each', '%d' % (P.probe('samples', 1) or 1), 0)], 374, 58); p.acts([('s', 'Stop', self.a.ask_stop)])
     def back(self): self.a.ask_stop()
 
 
@@ -482,7 +487,7 @@ def heat(v, top=.082):
 class Level(Screen):
     """Bed plan: height map with the screws around it."""
     def draw(self, p):
-        a, P = self.a, self.P; sc = corner(P); res = P.g('screws_tilt_adjust', 'results', {}); m = P.mesh()[1]; p.head('Bed plan', 'Height map, 0.01 mm steps'); p.fill(12, 64, 248, 248, NAVY, WHITE)
+        a, P = self.a, self.P; sc = corner(P); res = P.g('screws_tilt_adjust', 'results', {}); m = P.mesh()[1]; p.head('Bed plan', 'Height map, 0.01 mm steps' if m and m[0] else 'Where the screws are'); p.fill(12, 64, 248, 248, NAVY, WHITE)
         if m and m[0]:
             rows, cols = len(m), len(m[0]); cw, ch = 190 // cols, 190 // rows; top = max(.05, max(abs(v) for r in m for v in r)); f = 1 if cw >= 30 else 0; fw, fh = d.FONTS[f]
             for j, r in enumerate(reversed(m)):
@@ -490,12 +495,18 @@ class Level(Screen):
                     c, k = heat(v, top); x, y = 41 + i * cw, 93 + j * ch; p.fill(x, y, cw, ch, c); n = round(v * 100); s = '%+d' % n if n else '0'
                     if len(s) * fw <= cw: p.text(x + (cw - len(s) * fw) // 2, y + (ch - fh) // 2, s, f, NAVY if k > .55 else WHITE)
         worst = max((s for s in sc if s['key'] in res), key=lambda s: verdict(res[s['key']])[0], default=None); fix = worst and verdict(res[worst['key']])[0] >= a.conf['screw_ok']; mx = [s['x'] for s in sc] or [0]; my = [s['y'] for s in sc] or [0]
-        spot = lambda s: (26 if s['x'] < sum(mx) / len(mx) else 246, 298 if s['y'] < sum(my) / len(my) else 78)
+        def spot(s):
+            """On the edge of the plan, clear of the numbers: corners in the corners, others along the side."""
+            fx = (s['x'] - min(mx)) / max(1, max(mx) - min(mx)); fy = (s['y'] - min(my)) / max(1, max(my) - min(my))
+            if .25 < fx < .75 and .25 < fy < .75: return 136, 188
+            return (26 if fx <= .25 else 246 if fx >= .75 else round(26 + 220 * fx)), (298 if fy <= .25 else 78 if fy >= .75 else round(298 - 220 * fy))
         for s in sc: p.balloon(*spot(s), s['n'], fix and s is worst)
         cells = []
-        for s in sorted(sc, key=lambda s: (-(spot(s)[1] < 200), spot(s)[0]))[:4]:
-            r = res.get(s['key']); mi, sg = verdict(r) if r else (0, ''); v = '--' if not r else 'Reference' if r.get('is_base') else 'OK' if mi < a.conf['screw_ok'] else '%s %d min' % (sg, mi); cells.append(('%d %s' % (s['n'], s['name']), v, fix and s is worst))
-        p.grid2(cells, 322, 58); p.acts([('x', 'Fix %d' % worst['n'], lambda: a.go(Screw(a, worst))) if fix else ('x', 'Check', lambda: screw_check(a)), ('m', 'New map', lambda: new_map(a)), ('b', 'Back', self.back)])
+        # Room for four: with more screws, the ones that need the most
+        four = sc if len(sc) <= 4 else sorted(sc, key=lambda s: -(verdict(res[s['key']])[0] if s['key'] in res else 0))[:4]
+        for s in sorted(four, key=lambda s: (-(spot(s)[1] < 200), spot(s)[0])):
+            r = res.get(s['key']); mi, sg = verdict(r) if r else (0, ''); v = '--' if not r else 'Reference' if r.get('is_base') else 'OK' if mi < a.conf['screw_ok'] else '%s %d min' % (sg, mi); cells.append((s['name'] if s['name'] == 'Screw %d' % s['n'] else '%d %s' % (s['n'], s['name']), v, fix and s is worst))
+        p.grid2(cells, 322, 58); p.acts([('x', 'Fix %d' % worst['n'], lambda: a.go(Screw(a, worst))) if fix else ('x', 'Check', lambda: screw_check(a))] + ([('m', 'New map', lambda: new_map(a))] if 'bed_mesh' in P.cfg else []) + [('b', 'Back', self.back)])
 
 
 class Screw(Screen):
@@ -503,14 +514,14 @@ class Screw(Screen):
     def draw(self, p):
         r = self.P.g('screws_tilt_adjust', 'results', {}).get(self.s['key'])
         if not r: return self.a.back()
-        mi, sg = verdict(r); cw = sg == 'CW'; s = 1 if cw else -1; p.head(self.s['name'], 'Corner %d, from above' % self.s['n']); art.knob(p, 136, 166, 74); p.arc(136, 166, 12, c=LINE)
+        mi, sg = verdict(r); cw = sg == 'CW'; s = 1 if cw else -1; p.head(self.s['name'], 'Screw %d, from above' % self.s['n']); art.knob(p, 136, 166, 74); p.arc(136, 166, 12, c=LINE)
         for g in range(0, 360, 30): q = lambda k: (136 + k * math.sin(math.radians(g)), 166 - k * math.cos(math.radians(g))); p.line([q(88), q(94 if g % 90 else 100)], LINE)
         p.arc(136, 166, 91, 0, s * max(6, min(350, mi % 60 * 6 if mi < 60 else 350)), YELLOW, 7); p.arc(136, 166, 44, -50 * s, 70 * s, YELLOW, 3); e = math.radians(70 * s); x, y = 136 + 44 * math.sin(e), 166 - 44 * math.cos(e); p.line([(x - 2 * s - 9, y - 9), (x, y), (x + 11 - 2 * s, y - 7)], YELLOW, 3)
         t = '%d' % mi if mi < 60 else '%d:%02d' % (mi // 60, mi % 60); p.num(12, 272, t, 'min' if mi < 60 else ''); X = 12 + 32 * len(t) + (60 if mi < 60 else 12); p.para(X, 290, 'clockwise' if cw else 'counter clockwise', 2 if X < 150 else 1, WHITE, 260 - X)
-        p.para(12, 356, 'Like minutes on a clock: 60 is a full turn. This corner is %.2f mm off.' % abs(r['z'] - next((q['z'] for q in self.P.g('screws_tilt_adjust', 'results').values() if q.get('is_base')), r['z'])), 1); p.acts([('c', 'Check again', lambda: screw_check(self.a)), ('b', 'Back', self.back)])
+        p.para(12, 356, 'Like minutes on a clock: 60 is a full turn. This one is %.2f mm off.' % abs(r['z'] - next((q['z'] for q in self.P.g('screws_tilt_adjust', 'results').values() if q.get('is_base')), r['z'])), 1); p.acts([('c', 'Check again', lambda: screw_check(self.a)), ('b', 'Back', self.back)])
 
 
-def new_map(a): a.ready_bed('New height map', 'Warms the bed, homes and taps every point. Takes a few minutes.', lambda: (a.go(Mapping(a)), a.run('M190 S%d\nG28\nBED_MESH_CALIBRATE' % a.conf['level_bed'], then=lambda: (a.swap(Map(a)), a.ask_save('The new height map is kept after a restart. Klipper restarts now, which takes about 10 s.')))))
+def new_map(a): a.ready_bed('New height map', 'Warms the bed, homes and taps every point. Takes a few minutes.', lambda: (a.go(Mapping(a)), a.run(('M190 S%d\n' % min(a.conf['level_bed'], a.P.top_temp('heater_bed')) if 'heater_bed' in a.P.cfg else '') + 'G28\nBED_MESH_CALIBRATE', then=lambda: (a.swap(Map(a)), a.ask_save('The new height map is kept after a restart. Klipper restarts now, which takes about 10 s.')))))
 
 
 class Map(Screen):
@@ -538,19 +549,26 @@ class Map(Screen):
 
 
 class Mapping(Screen):
-    def __init__(self, a): super().__init__(a); self.n = 0; self.t = None
+    """Any number of points, square or round beds. A point counts when the probe is seen over it, in whatever order."""
+    def __init__(self, a): super().__init__(a); self.seen = {}; self.t = None
+    def points(self):
+        """[(column, row, x, y)] of the probe's own path, from [bed_mesh]."""
+        c = self.P.cfg.get('bed_mesh', {}); num = lambda v, n: [float(x) for x in (v.split(',') if isinstance(v, str) else v if isinstance(v, (list, tuple)) else [v])] if v is not None else n
+        if c.get('mesh_radius'):
+            r = float(c['mesh_radius']); n = int(c.get('round_probe_count') or 5); o = num(c.get('mesh_origin'), [0, 0]); g = lambda i: -r + 2 * r * i / max(1, n - 1)
+            return n, n, [(i, j, o[0] + g(i), o[1] + g(j)) for j in range(n) for i in range(n) if math.hypot(g(i), g(j)) <= r + .1]
+        q = num(c.get('probe_count'), [3]); cols, rows = int(q[0]), int(q[-1]); lo, hi = num(c.get('mesh_min'), [15, 15]), num(c.get('mesh_max'), [200, 200])
+        return cols, rows, [(i, j, lo[0] + (hi[0] - lo[0]) * i / max(1, cols - 1), lo[1] + (hi[1] - lo[1]) * j / max(1, rows - 1)) for j in range(rows) for i in range(cols)]
     def draw(self, p):
-        P = self.P; c = P.cfg.get('bed_mesh', {}); pc = c.get('probe_count') or [5, 5]; cols, rows = (pc if len(pc) > 1 else [pc[0]] * 2) if not isinstance(pc, str) else [int(x) for x in pc.split(',')] * (1 if ',' in pc else 2); cols, rows = int(cols), int(rows)
-        lo, hi = ([float(x) for x in (v.split(',') if isinstance(v, str) else v)] for v in (c.get('mesh_min', [15, 15]), c.get('mesh_max', [188, 191]))); off = [P.probe('x_offset', 0) or 0, P.probe('y_offset', 0) or 0]; pos = P.g('motion_report', 'live_position', [0, 0, 0, 0]); b, bt = P.bed; heating = b < bt - 1.5; tot = cols * rows; order = []
-        for j in range(rows): order += [(i, j) for i in (range(cols) if j % 2 == 0 else range(cols - 1, -1, -1))]
+        P = self.P; cols, rows, pts = self.points(); off = [P.probe('x_offset', 0) or 0, P.probe('y_offset', 0) or 0]; pos = P.g('motion_report', 'live_position', [0, 0, 0, 0]); b, bt = P.bed; heating = b < bt - 1.5; tot = len(pts)
         if not heating and P.homed():
-            for k in range(self.n, min(tot, self.n + 3)):
-                i, j = order[k]; x, y = lo[0] + (hi[0] - lo[0]) * i / max(1, cols - 1) - off[0], lo[1] + (hi[1] - lo[1]) * j / max(1, rows - 1) - off[1]
-                if math.hypot(pos[0] - x, pos[1] - y) < 4: self.t = self.t or time.time(); self.n = k + 1
+            near = min(pts, key=lambda q: math.hypot(pos[0] + off[0] - q[2], pos[1] + off[1] - q[3]))
+            if math.hypot(pos[0] + off[0] - near[2], pos[1] + off[1] - near[3]) < 4 and near[:2] not in self.seen: self.t = self.t or time.time(); self.seen[near[:2]] = 1
+        n = len(self.seen); last = next(reversed(self.seen), None); dot = max(1.5, min(9, 70 / max(cols, rows)))
         p.head('New height map', 'Bed at %d°' % round(b)); p.fill(24, 62, 225, 201, NAVY, WHITE)
-        for k, (i, j) in enumerate(order): x, y = 48 + i * 176 / max(1, cols - 1), 242 - j * 160 / max(1, rows - 1); p.disc(x, y, min(9, 70 / cols), YELLOW, YELLOW) if k < self.n else p.arc(x, y, min(9, 70 / cols), c=LINE)
-        if self.n: i, j = order[self.n - 1]; art.hot(p, 48 + i * 176 / max(1, cols - 1), 238 - j * 160 / max(1, rows - 1))
-        p.text(12, 272, str(self.n), 7, YELLOW); p.text(70, 292, 'of %d points' % tot if not heating else 'warming the bed', 2, LINE); p.bar(16, 342, 240, self.n / tot); el = time.time() - self.t if self.t else 0; p.grid2([('Left', hm(el / (self.n - 1) * (tot - self.n)) if self.n > 2 else '--', 0), ('Bed', '%d°' % round(b), 0)], 374, 58); p.acts([('s', 'Stop', self.a.ask_stop)])
+        for i, j, _, _ in pts: x, y = 48 + i * 176 / max(1, cols - 1), 242 - j * 160 / max(1, rows - 1); p.disc(x, y, dot, YELLOW, YELLOW) if (i, j) in self.seen else p.arc(x, y, dot, c=LINE)
+        if last: i, j = last; art.hot(p, 48 + i * 176 / max(1, cols - 1), 238 - j * 160 / max(1, rows - 1))
+        p.text(12, 272, str(n), 7, YELLOW); p.text(22 + 24 * len(str(n)), 292, 'of %d points' % tot if not heating else 'warming the bed', 2, LINE); p.bar(16, 342, 240, n / tot); el = time.time() - self.t if self.t else 0; p.grid2([('Left', hm(el / (n - 1) * (tot - n)) if n > 2 else '--', 0), ('Bed', '%d°' % round(b), 0)], 374, 58); p.acts([('s', 'Stop', self.a.ask_stop)])
     def back(self): self.a.ask_stop()
 
 
@@ -567,7 +585,7 @@ class ZOffset(Screen):
 
 
 class Probe(Screen):
-    def __init__(self, a): super().__init__(a); self.z = []; self.done = None; a.lines_to = self.line; a.run('G28\nG1 X%.1f Y%.1f Z10 F3000\nPROBE_ACCURACY SAMPLES=10' % a.P.middle)
+    def __init__(self, a): super().__init__(a); self.z = []; self.done = None; a.lines_to = self.line; a.run('G28\nG90\nG1 Z10 F600\nG1 X%.1f Y%.1f F3000\nPROBE_ACCURACY SAMPLES=10' % a.P.middle)
     def line(self, s):
         import re
         m = re.search(r'z[=:] ?(-?\d+\.\d+)', s)
@@ -593,7 +611,15 @@ class Probe(Screen):
 class System(Screen):
     def draw(self, p):
         a = self.a; low = a.low_power(); art.pi(p, port=190); p.text(88, 174, 'Power was low' if low else 'Power is fine', 1, YELLOW if low else LINE); p.text(12, 206, a.address, 2, LINE); t = self.P.pi.get('cpu_temp')
-        p.rows([('h', 'Pi health', '%d°' % t if t else '', lambda: a.go(Health(a))), ('m', 'Macros', '%d' % len(self.P.macros()), lambda: a.go(Macros(a))), ('s', 'Screen', 'Sleep, light', lambda: a.go(ScreenSet(a))), ('r', 'Restart or off', '', lambda: a.go(Restart(a))), ('i', 'About', 'Update ready' if a.update_ready() else 'Version ' + VERSION, lambda: a.go(About(a)))], 246, 38); p.acts([('b', 'Back', self.back)])
+        p.rows([('h', 'Pi health', '%d°' % t if t else '', lambda: a.go(Health(a))), ('m', 'Macros', '%d' % len(self.P.macros()), lambda: a.go(Macros(a))), ('s', 'Screen', 'Sleep, light', lambda: a.go(ScreenSet(a))), ('c', 'Setup', 'Needs you' if any(s == 'needed' for _, s, _ in self.P.setup()) else '%d of %d on' % (sum(s == 'ok' for _, s, _ in self.P.setup()), len(self.P.setup())), lambda: a.go(Setup(a))), ('r', 'Restart or off', '', lambda: a.go(Restart(a))), ('i', 'About', 'Update ready' if a.update_ready() else 'Version ' + VERSION, lambda: a.go(About(a)))], 246, 31); p.acts([('b', 'Back', self.back)])
+
+
+class Setup(Screen):
+    """What this printer offers the screen, and what to add for the rest."""
+    def draw(self, p):
+        r = self.P.setup(self.a.versions); need = any(s == 'needed' for _, s, _ in r); p.head('Setup', 'Press a line to see what to add' if not need else 'Two basics come first'  if sum(s == 'needed' for _, s, _ in r) > 1 else 'One thing is needed'); p.start = p.sel = p.sel or r[0][0]; p.top_back(self.back)
+        self.listing(p, [(n, n, {'ok': 'On', 'needed': 'Needed', 'optional': 'Not set up'}[s], lambda n=n, s=s, h=h: self.tell(n, s, h)) for n, s, h in r], 64, 41, 9); p.acts([('b', 'Back', self.back)])
+    def tell(self, n, s, how): self.a.go(Confirm(self.a, n, 'This is set up and working.' if s == 'ok' else how, 'OK', None, safe=False, icon='save' if s == 'ok' else 'warn'))
 
 
 class About(Screen):
@@ -648,7 +674,7 @@ class Macros(Screen):
         if ms: p.start = ms[0]; p.sel = p.sel or p.start; p.top_back(self.back)
         self.listing(p, [(m, m.replace('_', ' ').capitalize()[:22], '', lambda m=m: self.pick(m)) for m in ms], 64, 41, 9); p.acts([('b', 'Back', self.back)])
     def pick(self, m):
-        a = self.a; go = {'SCREW_TILT': lambda: screw_check(a), 'UNLOAD_FILAMENT': lambda: a.go(Feed(a, 'unload')), 'DRY_FILAMENT': lambda: a.go(Dry(a)), 'PURGE_LINE': lambda: Filament(a).purge()}.get(m.upper())
+        a = self.a; go = {'SCREW_TILT': (lambda: screw_check(a)) if corner(self.P) else None, 'DRY_FILAMENT': (lambda: a.go(Dry(a))) if self.P.can_dry else None, 'PURGE_LINE': (lambda: Filament(a).purge()) if self.P.has_macro('PURGE_LINE', 'TEMP') else None}.get(m.upper())
         if go: return go()
         if self.P.job == 'printing': return a.notice('Print is running', 'Macros wait until the print has ended.')
         d_ = self.P.setting('gcode_macro ' + m, 'description', '') or ''; d_ = '' if d_ == 'G-Code macro' else d_.split('.')[0] + '. '; a.go(Confirm(a, 'Run it?', m.upper() + '. ' + d_[:90] + 'It may heat or move the printer.', 'Run', lambda: a.run(m, 'Running', m)))

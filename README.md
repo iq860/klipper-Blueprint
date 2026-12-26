@@ -8,7 +8,7 @@
 
 When you move an Ender 3 V2 to Klipper, its 4.3" colour screen stops working. I wanted mine back, so I built Blueprint, which turns it into a full Klipper interface. The screen stays plugged into the mainboard where Creality put it. You don't need to rewire anything, add a board or use any of the Pi's pins.
 
-![Photos of the real screen during a print, asleep, and at the menu](docs/images/real.jpg)
+![Two photos of the real screen on my Ender 3 V2: the file list and the height map](docs/images/real.jpg)
 
 > **Beta.** So far this has only run on my own printer: an Ender 3 V2 with a 4.2.2 board (STM32F103), a DWIN screen, a BLTouch-style probe and a Raspberry Pi 3B. If you try it, stay near the printer at first and [tell me how it went](https://github.com/iq860/klipper-blueprint/issues).
 
@@ -35,7 +35,18 @@ When you move an Ender 3 V2 to Klipper, its 4.3" colour screen stops working. I 
 | **Klipper** | Already working, with Moonraker, on a Raspberry Pi 3B or better |
 | **A microSD card** | 8 GB or smaller works best |
 
-A probe, screw positions and macros are optional. If you don't have one, its page doesn't appear.
+### If your printer isn't set up like mine
+Blueprint reads your `printer.cfg` and adjusts to it:
+- Height maps can have any number of points, on square or round beds, and the screw check works with three to eight screws.
+- Temperature limits come from your own `max_temp` settings.
+- A probe, screw positions, firmware retraction and macros are all optional. Whatever you don't have is left out. Without a probe you can still set the nozzle height with paper, using your Z endstop.
+- It doesn't need any of my macros, and it won't mistake a macro of yours with the same name for one of mine.
+
+You need Klipper's `[virtual_sdcard]` and `[pause_resume]`, which `mainsail.cfg` and `fluidd.cfg` already include. **System > Setup** on the screen lists what's on and tells you what to add for the rest. You can also get that list before you install, from a copy of this repository (see the next section):
+
+    python3 -m blueprint --check YOUR-PRINTER-IP
+
+I've tested these setups on simulated printers, but only my own on a real one. If something on yours doesn't fit, [open an issue](https://github.com/iq860/klipper-blueprint/issues) and include that list.
 
 ## Try it in your browser first
 This connects to your printer and shows the interface in your browser. It only reads from the printer and changes nothing on it:
@@ -57,7 +68,7 @@ Open the back and compare the label with the table above. Do this first: the fil
     cd ~ && git clone https://github.com/iq860/klipper-blueprint
     ~/klipper-blueprint/install/install.sh
 
-The script backs up `printer.cfg` and `moonraker.conf`, then adds a few lines to each. It doesn't restart anything.
+The script backs up `printer.cfg` and `moonraker.conf`, then adds a few lines to each. It doesn't restart anything. If Klipper or its data isn't in the usual folder, run it like this: `KLIPPER=~/my-klipper PRINTER_DATA=~/printer_1_data ~/klipper-blueprint/install/install.sh`
 
 ### 3. Flash the mainboard, once
 The mainboard needs normal Klipper firmware plus a small relay for the screen. Build it from **your** Klipper version:
@@ -110,7 +121,7 @@ Settings are in `blueprint.conf`, next to `printer.cfg`. Set `load_mm` to your f
 ## Developing
     python3 tests/make_gcode.py     # small test parts
     python3 tests/tour.py           # walks every page with the knob, compares every update with a full redraw
-    python3 tests/bare.py           # printers without a probe, height map or macros
+    python3 tests/bare.py           # other people's printers: no probe, other maps, screws, limits and macros
     tests/firmware.sh               # the relay on a pretend board
 
 The program draws on a virtual screen that reads the exact bytes the real one gets. Pull requests are welcome. Support for DACAI and TJC screens or other boards would help most.

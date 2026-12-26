@@ -94,6 +94,7 @@ class App:
         m = str(e); low = m.lower()
         if m == 'PREVIEW': return self.notice('Preview only', 'This copy can look at the printer but never changes anything.')
         if isinstance(e, Closed): return
+        if 'pause_resume' in low and ('callback' in low or 'method' in low or 'endpoint' in low): return self.notice('Not set up', dict((n, h) for n, _, h in self.P.setup())['Pause and cancel'])
         if 'must home' in low or 'home axis' in low: return self.need_home()
         self.go(S.Confirm(self, 'Printer said no', m.strip().strip('"')[:150], 'OK', None, safe=False))
 
@@ -551,15 +552,32 @@ class App:
         await asyncio.gather(self.connect(), self.render(), self.slow(), self.follow_part(), self.reconnect(), self.keep_start_picture())
 
 
+def check(conf):
+    """Say what this printer offers the screen and what to add for the rest. Changes nothing."""
+    import urllib.request
+    get = lambda p: json.load(urllib.request.urlopen(conf['moonraker'].rstrip('/') + p, timeout=6))['result']
+    try: st = get('/printer/objects/query?configfile=settings&mcu')['status']
+    except (OSError, KeyError, ValueError) as e: print("Can't read the printer at %s (%s). Is Klipper ready?" % (conf['moonraker'], e)); return 1
+    P = Printer(conf); P.cfg = st['configfile'].get('settings', {}); mcu = (st.get('mcu', {}).get('mcu_constants') or {}).get('MCU', '?')
+    try: ver = get('/machine/update/status')['version_info'].get('blueprint', {})
+    except (OSError, KeyError, ValueError): ver = None
+    rows = [('Mainboard chip', 'ok' if mcu == 'stm32f103xe' else 'needed', 'This board has a %s. The relay firmware is made for the STM32F103.' % mcu), ('Screen relay', 'ok' if 'blueprint_lcd' in P.cfg else 'needed', 'Add [blueprint_lcd] to printer.cfg. install.sh does it for you.')] + P.setup(ver)
+    for n, s, how in rows: print('  %-22s %s' % (n, {'ok': 'on', 'needed': 'NEEDED.  ', 'optional': 'not set up.  '}[s] + ('' if s == 'ok' else how)))
+    bad = [n for n, s, _ in rows if s == 'needed']; print('\n' + ('Still needed: ' + ', '.join(bad) + '.' if bad else 'The basics are in place. Whatever is not set up is left out on the screen.')); return 1 if bad else 0
+
+
 def cli():
-    a = argparse.ArgumentParser(prog='blueprint', description=__doc__); a.add_argument('-c', '--config', default='~/printer_data/config/blueprint.cfg'); a.add_argument('--preview', metavar='PRINTER', help='show the interface in a browser, connected to this printer, without changing anything on it'); a.add_argument('--control', action='store_true', help='with --preview: let it control the printer'); a.add_argument('--port', type=int, default=8272); a.add_argument('--knob', metavar='STEPS', help='turn the knob of the running screen: "turn 1, press, hold, wait 0.5, where"'); a.add_argument('-v', action='store_true'); o = a.parse_args()
+    a = argparse.ArgumentParser(prog='blueprint', description=__doc__); a.add_argument('-c', '--config', default='~/printer_data/config/blueprint.conf'); a.add_argument('--preview', metavar='PRINTER', help='show the interface in a browser, connected to this printer, without changing anything on it'); a.add_argument('--control', action='store_true', help='with --preview: let it control the printer'); a.add_argument('--port', type=int, default=8272); a.add_argument('--knob', metavar='STEPS', help='turn the knob of the running screen: "turn 1, press, hold, wait 0.5, where"'); a.add_argument('--check', nargs='?', const='', metavar='PRINTER', help='list what this printer offers the screen and what to add for the rest'); a.add_argument('-v', action='store_true'); o = a.parse_args()
     logging.basicConfig(level=logging.DEBUG if o.v else logging.INFO, format='%(levelname)s %(message)s'); logging.getLogger('PIL').setLevel(logging.INFO); logging.getLogger('asyncio').setLevel(logging.WARNING); cfg = settings(os.path.expanduser(o.config)); panel = None
+    if o.check is not None:
+        if o.check: cfg['moonraker'] = 'http://%s' % (o.check if ':' in o.check else o.check + ':7125')
+        raise SystemExit(check(cfg))
     if o.knob:
         import socket
         k = socket.socket(socket.AF_UNIX); k.settimeout(60); k.connect(os.path.join(os.path.dirname(os.path.expanduser(cfg['klipper'])), 'blueprint.sock')); k.sendall(o.knob.encode() + b'\n'); f = k.makefile()
         for ln in f: print(ln, end='')
         return
-    state = os.path.expanduser('~/printer_data/blueprint-state.json')
+    state = os.path.join(os.path.dirname(os.path.dirname(os.path.expanduser(cfg['klipper']))), 'blueprint-state.json')
     if o.preview: from .panel import Panel; panel = Panel(); h = o.preview.replace('http://', '').strip('/').split(':')[0]; cfg['klipper'] = 'ws://%s:7125/klippysocket' % h; cfg['moonraker'] = 'http://%s:7125' % h; state = None
     async def go():
         app = App(cfg, state, bool(o.preview) and not o.control, panel)

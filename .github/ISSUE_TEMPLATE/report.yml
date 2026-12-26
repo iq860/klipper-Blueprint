@@ -13,4 +13,4 @@ body:
     attributes: { label: What happened, description: A photo of the screen helps a lot. }
     validations: { required: true }
   - type: textarea
-    attributes: { label: Logs, description: "klippy.log, and: journalctl -u blueprint -n 100" }
+    attributes: { label: Logs, description: "klippy.log, what python3 -m blueprint --check prints, and: journalctl -u blueprint -n 100" }
