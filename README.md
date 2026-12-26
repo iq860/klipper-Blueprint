@@ -8,7 +8,7 @@
 
 When you move an Ender 3 V2 to Klipper, its 4.3" colour screen stops working. I wanted mine back, so I built Blueprint, which turns it into a full Klipper interface. The screen stays plugged into the mainboard where Creality put it. You don't need to rewire anything, add a board or use any of the Pi's pins.
 
-![Two photos of the real screen on my Ender 3 V2: the file list and the height map](docs/images/real.jpg)
+<p align="center"><img src="docs/images/real.jpg" width="380" alt="Two photos of the real screen on my Ender 3 V2: the file list and the height map"><br><sub>The real screen on my printer</sub></p>
 
 > **Beta.** So far this has only run on my own printer: an Ender 3 V2 with a 4.2.2 board (STM32F103), a DWIN screen, a BLTouch-style probe and a Raspberry Pi 3B. If you try it, stay near the printer at first and [tell me how it went](https://github.com/iq860/klipper-blueprint/issues).
 
@@ -39,14 +39,14 @@ When you move an Ender 3 V2 to Klipper, its 4.3" colour screen stops working. I 
 Blueprint reads your `printer.cfg` and adjusts to it:
 - Height maps can have any number of points, on square or round beds, and the screw check works with three to eight screws.
 - Temperature limits come from your own `max_temp` settings.
-- A probe, screw positions, firmware retraction and macros are all optional. Whatever you don't have is left out. Without a probe you can still set the nozzle height with paper, using your Z endstop.
-- It doesn't need any of my macros, and it won't mistake a macro of yours with the same name for one of mine.
+- You don't need a probe, screw positions, firmware retraction or my macros. The screen leaves out what you don't have. Without a probe, you can still set the nozzle height with paper and your Z endstop.
+- If one of your macros has the same name as one of mine, yours still runs the way you wrote it.
 
-You need Klipper's `[virtual_sdcard]` and `[pause_resume]`, which `mainsail.cfg` and `fluidd.cfg` already include. **System > Setup** on the screen lists what's on and tells you what to add for the rest. You can also get that list before you install, from a copy of this repository (see the next section):
+You need Klipper's `[virtual_sdcard]` and `[pause_resume]`, which `mainsail.cfg` and `fluidd.cfg` already include. **System > Setup** on the screen lists what's working and tells you what to add for the rest. To see that list before you install, download the project as shown in the next section and run:
 
     python3 -m blueprint --check YOUR-PRINTER-IP
 
-I've tested these setups on simulated printers, but only my own on a real one. If something on yours doesn't fit, [open an issue](https://github.com/iq860/klipper-blueprint/issues) and include that list.
+I tested these setups on simulated printers. The only real one I've tried is mine, so if something doesn't fit yours, [open an issue](https://github.com/iq860/klipper-blueprint/issues) and include that list.
 
 ## Try it in your browser first
 This connects to your printer and shows the interface in your browser. It only reads from the printer and changes nothing on it:
