@@ -122,9 +122,42 @@ def icon(small=False):
     sh.grid(64, 2.4); part(sh, 264, 690, 3.4, step=5.5, w=1.9, nozzle=1.0, bed=True, lay=.6, wire=(850, -20)); return sh.done()
 
 
+def flow():
+    """The path from the screen to the program, for "How it works"."""
+    sh = Sheet(1280, 500); sh.grid(20, .9); sh.rect(12, 12, 1267, 487, w=2)
+    def mid(x, y, s, f=REG, n=20, c=WHITE): w = ImageFont.truetype(f, int(n * sh.k)).getlength(s) / sh.k; sh.text(x - w / 2, y, s, f, n, c)
+    def arrow(x0, x1, y, c):
+        q = 1 if x1 > x0 else -1; sh.line((x0, y), (x1 - 12 * q, y), c=c, w=3.4); sh.poly((x1, y), (x1 - 17 * q, y - 9), (x1 - 17 * q, y + 9), fill=c)
+    def link(x0, x1, name, there, back):
+        m = (x0 + x1) / 2; mid(m, 178, name[0], BOLD, 21); mid(m, 204, name[1], BOLD, 21); arrow(x1 - 8, x0 + 8, 240, YELLOW); mid(m, 268, there, REG, 18, YELLOW); arrow(x0 + 8, x1 - 8, 296, LINE); mid(m, 324, back, REG, 18, LINE)
+    # the screen, with its knob
+    x, y, w, h = 44, 92, 206, 318; sh.rect(x, y, x + w, y + h, c=WHITE, w=3, fill=NAVY); sh.rect(x + 28, y + 20, x + w - 28, y + 222, c=LINE, w=2, fill='#0E3473')
+    part(sh, x + 70, y + 172, .6, step=4, w=2.2, nozzle=1., ghost=False, bed=True, lay=.6, wire=(x + 158, y + 22))
+    for r, c, g in ((27, WHITE, NAVY), (16, LINE, NAVY)): k = sh.k; X, Y = (x + w / 2) * k, (y + 270) * k; sh.d.ellipse((X - r * k, Y - r * k, X + r * k, Y + r * k), fill=g, outline=c, width=round(2.4 * k))
+    mid(x + w / 2, 62, 'Screen', BOLD, 28); mid(x + w / 2, 446, 'and its knob', REG, 20, LINE)
+    link(250, 452, ('Original', 'cable'), 'drawings', 'knob')
+    # the mainboard with the relay
+    x, w = 452, 230; sh.rect(x, y, x + w, y + h, c=WHITE, w=3, fill='#0E3473'); mid(x + w / 2, 62, 'Mainboard', BOLD, 28)
+    for q in ((x + 18, y + 18), (x + w - 18, y + 18), (x + 18, y + h - 18), (x + w - 18, y + h - 18)): sh.d.ellipse([v * sh.k for v in (q[0] - 7, q[1] - 7, q[0] + 7, q[1] + 7)], outline=LINE, width=6)
+    X0, Y0, X1, Y1 = x + 42, y + 88, x + w - 42, y + 230
+    for i in range(6):
+        v = X0 + 16 + i * (X1 - X0 - 32) / 5; sh.line((v, Y0 - 15), (v, Y0), w=3); sh.line((v, Y1), (v, Y1 + 15), w=3)
+    sh.rect(X0, Y0, X1, Y1, c=YELLOW, w=3, fill=NAVY); mid(x + w / 2, 244, 'Relay', BOLD, 27, YELLOW); mid(x + w / 2, 276, 'passes it on', REG, 17, LINE); mid(x + w / 2, 446, 'flashed once', REG, 20, LINE)
+    link(682, 866, ('USB', 'cable'), 'drawings', 'knob')
+    # the Pi, with both programs
+    x, w = 866, 370; sh.rect(x, y, x + w, y + h, c=WHITE, w=3, fill='#0E3473'); mid(x + w / 2, 62, 'Raspberry Pi', BOLD, 28); a, b = x + 26, x + w - 26
+    sh.rect(a, y + 24, b, y + 118, c=LINE, w=2.4, fill=NAVY); mid(x + w / 2, y + 66, 'Klipper', BOLD, 27); mid(x + w / 2, y + 98, 'with the add-on', REG, 19, LINE)
+    sh.rect(a, y + 200, b, y + 294, c=YELLOW, w=3, fill=NAVY); mid(x + w / 2, y + 242, 'Blueprint', BOLD, 27, YELLOW); mid(x + w / 2, y + 274, 'draws every page', REG, 19, LINE)
+    for X, q0, q1, c in ((x + w / 2 - 14, y + 194, y + 124, YELLOW), (x + w / 2 + 14, y + 124, y + 194, LINE)):
+        s = 1 if q1 > q0 else -1; sh.line((X, q0), (X, q1 - 12 * s), c=c, w=3.4); sh.poly((X, q1), (X - 9, q1 - 17 * s), (X + 9, q1 - 17 * s), fill=c)
+    mid(x + w / 2, 446, 'updates over the network', REG, 20, LINE)
+    return sh.done()
+
+
 def rounded(im, r=.21):
     n = im.size[0]; m = Image.new('L', (n * 2, n * 2)); ImageDraw.Draw(m).rounded_rectangle((0, 0, n * 2 - 1, n * 2 - 1), n * 2 * r, fill=255); im = im.convert('RGBA'); im.putalpha(m.resize((n, n), Image.LANCZOS)); return im
 
 
 if __name__ == '__main__':
+    flow().save(os.path.join(OUT, 'how-it-works.png'), optimize=True)
     cover().save(os.path.join(OUT, 'cover.png'), optimize=True); i = icon(); i.save(os.path.join(OUT, 'icon-square.png')); rounded(i).resize((512, 512), Image.LANCZOS).save(os.path.join(OUT, 'icon.png')); rounded(icon(True)).resize((64, 64), Image.LANCZOS).save(os.path.join(ROOT, 'assets', 'favicon.png'))

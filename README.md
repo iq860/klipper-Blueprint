@@ -72,11 +72,18 @@ Open the back and compare the label with the table above. Do this first: the fil
 The script backs up `printer.cfg` and `moonraker.conf`, then adds a few lines to each. It doesn't restart anything. If Klipper or its data isn't in the usual folder, run it like this: `KLIPPER=~/my-klipper PRINTER_DATA=~/printer_1_data ~/klipper-blueprint/install/install.sh`
 
 ### 3. Flash the mainboard, once
-The mainboard needs normal Klipper firmware plus a small relay for the screen. Build it from **your** Klipper version:
+The mainboard needs normal Klipper firmware plus a small relay for the screen. Get it one of two ways:
 
-    ~/klipper-blueprint/firmware/build.sh ~/klipper
+- **Ready-made:** download `1_PRINTER_mainboard` from the [latest release](https://github.com/iq860/klipper-blueprint/releases/latest). It's built for a 4.2.2 board and Klipper v0.14.0-17-g9ef7a5b0.
+- **Built on the Pi from your own Klipper version**, which is the better choice if yours is different:
 
-This assumes the usual 4.2.2 settings: STM32F103, 28 KiB bootloader, USART1, 250000 baud. If yours differ, change `firmware/klipper.config` first. No compiler on the Pi? `firmware/blueprint-lcd-v1.bin` is already built for Klipper v0.14.0-17-g9ef7a5b0.
+  ```
+  ~/klipper-blueprint/firmware/build.sh ~/klipper
+  ```
+
+  It saves the result as `firmware/blueprint-lcd-v1.bin`.
+
+Both use the usual 4.2.2 settings: STM32F103, 28 KiB bootloader, USART1, 250000 baud. If yours differ, change `firmware/klipper.config` and build your own.
 
 1. Copy the `.bin` to an empty FAT32 card, under a **name the board hasn't seen before**.
 2. Printer off, card in the **printer's** slot, printer on, wait 30 seconds.
@@ -85,7 +92,7 @@ This assumes the usual 4.2.2 settings: STM32F103, 28 KiB bootloader, USART1, 250
 > The Pi's USB cable keeps the board powered even with the printer switched off, so it may not restart by itself. `FIRMWARE_RESTART` makes it read the card.
 
 ### 4. Flash the screen, once
-1. Format the card as FAT32 with 4 KB clusters (partition of 8 GB or less) and copy the folder `screen-pack/DWIN_SET` onto it.
+1. Format the card as FAT32 with 4 KB clusters (partition of 8 GB or less) and copy the `DWIN_SET` folder onto it. It's in `2_SCREEN_files` from the [latest release](https://github.com/iq860/klipper-blueprint/releases/latest), and in this project under `screen-pack`.
 2. Printer off, **unplug it from the wall and unplug the Pi's USB cable**.
 3. Open the screen, put the card in the slot on **its** board, connect the cable.
 4. Power on. The screen turns blue, then orange when it is finished. Power off, card out.
@@ -113,8 +120,7 @@ Settings are in `blueprint.conf`, next to `printer.cfg`. Set `load_mm` to your f
 
 ## How it works
 
-    screen <-- original cable --> mainboard <-- USB --> Raspberry Pi
-                                  (relay)               Klipper add-on <-> Blueprint
+<p align="center"><img src="docs/images/how-it-works.png" alt="The screen and its knob connect through the original cable to the mainboard, where the relay passes everything on. A USB cable connects the mainboard to the Raspberry Pi, where Klipper, with the add-on, talks to Blueprint. Drawings go to the screen, knob turns come back."></p>
 
 - **The relay** (`firmware/blueprint_lcd.c`) passes bytes to the screen and knob turns back. It doesn't know what's being drawn, so I can change the interface without you flashing the board again.
 - **The add-on** (`klippy/blueprint_lcd.py`) sends at background priority, so heaters, motors and probe always go first. It leaves most of the link free while printing.
