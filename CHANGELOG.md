@@ -1,4 +1,7 @@
 # Changelog
+## Mainboard firmware (27 December 2026)
+- When the Pi is off or doesn't answer, "No connection" now appears on the start picture instead of in a plain blue box. You need to flash the mainboard once more to get it. The old firmware keeps working, so you can skip this.
+
 ## 0.9.5 (26 December 2026)
 - Homing, warming up, height maps, screw checks, probe tests and the start of a paper test now have a Cancel button. The current move ends, the probe goes away, the nozzle lifts clear of the bed, and heaters and height map go back to how they were. The printer doesn't need a restart.
 - Emergency stop is still there, as a separate button.
